@@ -2,104 +2,106 @@
 
 ## Migrations
 
-Run all three in order in the Supabase SQL editor:
+Run all four in order in the Supabase SQL editor:
 
 1. `supabase/migrations/001_initial.sql` — profiles, active_sessions,
    realtime publication
 2. `supabase/migrations/002_exercises_plans_sessions.sql` — exercises
    (with seed), plans, workouts, sessions
-3. `supabase/migrations/003_plan_adjustments.sql` — plan_adjustments
-   audit table (new in v1.2)
+3. `supabase/migrations/003_plan_adjustments.sql` — adaptation audit
+4. `supabase/migrations/004_body_weights.sql` — weight tracking (new in v1.3)
 
-Verify after 003:
-- **Table Editor** → `plan_adjustments` exists with RLS on
-- **SQL Editor** run `select count(*) from public.exercises;` →
-  returns 35
+Verify after 004:
+- **Table Editor** → `body_weights` exists with RLS on
+- `select count(*) from public.exercises;` returns 35
 
-## Upgrading an existing install from v1.1
+## Upgrading from v1.2 to v1.3
 
-The only new thing is migration 003. Env vars are unchanged. Process:
+Only change is migration 004. No new env vars, no new deps.
 
-1. Run `003_plan_adjustments.sql` in Supabase SQL editor
-2. Copy the v1.2 files over your `C:\Projects\liftcast` directory
-3. `npm install` (no new dependencies, but lockfile will refresh)
-4. `git add . && git commit -m "feat: v1.2.0" && git push`
-5. Railway auto-deploys
+```powershell
+# 1. Run migration 004 in Supabase SQL editor
+# 2. Then locally:
+tar xf $HOME\Downloads\liftcast-v1.3.0.tar.gz -C $HOME\Downloads
+Copy-Item -Recurse -Force $HOME\Downloads\liftcast-v1.3.0\* C:\Projects\liftcast\
+cd C:\Projects\liftcast
+npm install
+git add .
+git commit -m "feat: v1.3.0 - progress dashboard"
+git push
+```
 
-No migration data loss; adjustments only start logging from v1.2 usage.
+## What you'll see as a first-time dashboard user
 
-## Testing the adapt flow locally
+Without data, everything is an empty state pointing at the first action:
 
-You need enough session history to make adaptation meaningful. Fastest
-path:
+- **Weight card** shows "No weigh-ins yet" with a "Log weight" CTA.
+  Log your first weight → the hero card re-renders with trend line.
+- **Streak** shows 0 days until you finish and save a real session.
+- **Volume bar chart** shows gray stubs for the 8 weeks.
+- **Calories card** says "log weight for estimate" — the MET math
+  needs your body weight.
+- **Top lifts** asks you to log weights during a session.
 
-1. Sign up, generate a plan with 2 weeks / 3 sessions per week (short)
-2. Open `/workout/{id}` for each of the 3 week-1 workouts and log a
-   few sets on each. Finish each one (hit "Save session and exit" on
-   the completion screen).
-3. Go to **Plans** → tap your plan → you should see "Ready to adapt
-   week 2 based on week 1" at the top.
-4. Tap **Adapt plan**. Wait 10-30 seconds for Claude to respond.
-5. Preview appears with a summary and a list of proposed changes.
-   Uncheck any you don't want. Apply.
-6. Open a week-2 workout to confirm the prescriptions updated.
+After a few weigh-ins and a few sessions, the whole thing fills in.
 
-If the home page doesn't show the adapt prompt but the Plan detail
-page does — reload the home page. Home pulls the active plan's
-sessions on mount.
+## Dashboard mechanics
 
-## Plan generation vs adaptation — when to use which
+**Weight trend smoothing.** `weightTrendPoints` applies a 3-point
+moving average by default. If you log multiple weigh-ins on the same
+day they all show as dots but the smoothed line connects them.
 
-**Generate a new plan** (`/plans` → Generate new) when:
-- Starting fresh after a break
-- Changing equipment availability (bought new stuff, lost access to bench)
-- Shifting goal (moving from fat loss to hypertrophy)
-- Current plan feels fundamentally wrong (not a small tweak)
+**Streak definition.** Consecutive calendar days (local time) with a
+session. The streak continues if you lifted today OR yesterday. Miss
+two days in a row and the streak resets to 0.
 
-**Adapt the current plan** (`/plans/:id` → Adapt plan) when:
-- You finished a week and want next week updated based on what you did
-- Some exercises are way too easy/hard but the overall structure is fine
-- You missed one or two exercises and want them swapped
+**MET value for calorie estimates.** Hard-coded to 5.0 in
+`src/lib/stats.js`. This is a reasonable middle ground for compound-
+heavy strength training per the Compendium of Physical Activities
+(range 3.5-6.0 depending on intensity). You could adjust:
+- Circuit-style high-volume work → 6.0
+- Rest-heavy heavy strength → 3.5
+- Current: 5.0
 
-Adaptation preserves your plan identity and history; generation
-creates a brand new plan.
+To change, edit `MET_STRENGTH` in `src/lib/stats.js`.
 
-## Anthropic usage and cost
+**PR ranking.** Uses Epley estimated 1RM: `weight × (1 + reps/30)`.
+Works well for 1-10 rep sets. Higher reps (15+) get less accurate
+but still directionally useful.
 
-Default model is `claude-sonnet-4-6`. Override with
-`ANTHROPIC_MODEL=claude-haiku-4-5` for ~3× cheaper and faster if you
-find Sonnet 4.6 overkill. Haiku does fine on adaptation (smaller
-decision space than full generation) but can be noticeably worse at
-the initial plan.
+## Anthropic usage (unchanged from v1.2)
 
-Typical run sizes for Sonnet 4.6:
-- Plan generation (4 weeks, 4/wk): ~4k input + ~3k output ≈ $0.06
-- Plan adaptation (8 upcoming workouts): ~2k input + ~1k output ≈ $0.02
+Generation: ~$0.06 per plan.
+Adaptation: ~$0.02 per adaptation.
+Dashboard features are all client-side math, no AI calls.
 
 ## Troubleshooting
 
-**Home page "Week N is complete" card appears but adaptation fails
-with "no performance data".** The home page uses
-`mostRecentCompletedWeek` which only counts workouts with a completed
-session row. If you hit "End workout early" without saving, no
-session row is created. Finish a workout properly (log at least one
-set, then complete) to fix.
+**"Log weight" dialog won't submit.** Check the value is a positive
+number ≤ 500 (the table constraint). Browser number inputs sometimes
+accept weirdness.
 
-**Applied adjustments don't show up in the workout.** The Workout
-route hydrates from the DB on mount. If you have a stale tab open, it
-won't re-render. Refresh or re-navigate to the workout.
+**Weight chart breaks after a single weigh-in.** With only one data
+point, the smoothed line trivially equals that point. The chart
+displays correctly but you won't see a line — add a second weigh-in.
 
-**Adjustment history is missing on the Plan detail page after
-applying.** Race condition between apply and reload — try refreshing
-the plan page. All adjustments persist to `plan_adjustments` with
-their full `changes` array.
+**Streak is wrong across time zones.** `isoDay` uses local time from
+the device. If you log sessions from multiple time zones the day
+boundaries might shift by ±1.
 
-**Wake lock API warnings in the console.** Expected on http:// origins
-(localhost excepted). Deploy to HTTPS for the kiosk to hold the screen
-on.
+**Progress bar shows "100%" but weight hasn't reached goal.** Can
+happen if your starting weight (first weigh-in) was already below
+goal. Not a bug — it just means your "starting to goal" span went the
+wrong way.
 
-**Rest timer ends but the display doesn't return to the workout
-view.** The display sets `restTimer: null` implicitly when the
-controller logs the next set. If you let the timer complete without
-logging a set, the display stays on the "Go when ready" screen — this
-is intentional.
+## Future direction (v1.4 candidates)
+
+- Per-exercise MET values for better calorie accuracy
+- Weight trend on the active plan to inform adaptation
+  (Claude already sees the goal, but not the actual trajectory)
+- Photo/measurement tracking alongside weight
+- Goal revision flow ("you're losing faster than planned, update goal?")
+- Auto-adapt toggle that applies AI changes silently without the
+  preview step
+
+None of these are in scope for v1.3 — just notes for later.

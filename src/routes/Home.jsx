@@ -4,6 +4,8 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { getActivePlan, listWorkoutsForPlan, listSessions } from '../lib/data.js';
 import { getSessionsForPlan } from '../lib/history.js';
 import { mostRecentCompletedWeek } from '../lib/progression.js';
+import { latestWeight } from '../lib/weights.js';
+import { computeStreak } from '../lib/stats.js';
 
 function NavCard({ to, title, subtitle, color = 'accent', icon }) {
   const colorMap = {
@@ -33,6 +35,7 @@ export default function Home() {
   const [workouts, setWorkouts] = useState([]);
   const [planSessions, setPlanSessions] = useState([]);
   const [recent, setRecent] = useState([]);
+  const [weight, setWeight] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -40,10 +43,15 @@ export default function Home() {
     let cancelled = false;
     (async () => {
       try {
-        const [p, r] = await Promise.all([getActivePlan(user.id), listSessions(user.id, { limit: 3 })]);
+        const [p, r, lw] = await Promise.all([
+          getActivePlan(user.id),
+          listSessions(user.id, { limit: 30 }),
+          latestWeight(user.id)
+        ]);
         if (cancelled) return;
         setPlan(p);
         setRecent(r);
+        setWeight(lw);
         if (p) {
           const [w, ps] = await Promise.all([
             listWorkoutsForPlan(p.id),
@@ -60,6 +68,8 @@ export default function Home() {
     })();
     return () => { cancelled = true; };
   }, [user]);
+
+  const streak = computeStreak(recent);
 
   const completedPlanWorkoutIds = new Set(
     planSessions.filter((s) => s.completed_at).map((s) => s.workout_id).filter(Boolean)
@@ -150,6 +160,13 @@ export default function Home() {
 
         <div className="grid sm:grid-cols-2 gap-3 mb-4">
           <NavCard
+            to="/dashboard"
+            title="Progress"
+            subtitle={weight ? `${Number(weight.weight_kg).toFixed(1)} kg · ${streak}-day streak` : 'Log weight + view trends'}
+            color="ok"
+            icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 3v18h18"/><path d="M18 9l-6 6-4-4-5 5"/></svg>}
+          />
+          <NavCard
             to="/plans"
             title="Plans"
             subtitle={plan ? plan.name : 'Generate or manage'}
@@ -160,22 +177,15 @@ export default function Home() {
             to="/history"
             title="History"
             subtitle={`${recent.length} recent ${recent.length === 1 ? 'session' : 'sessions'}`}
-            color="ok"
+            color="info"
             icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>}
           />
           <NavCard
             to="/cast"
             title="Open display"
             subtitle="Garage monitor view"
-            color="info"
-            icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="22" x2="16" y2="22"/><line x1="12" y1="18" x2="12" y2="22"/></svg>}
-          />
-          <NavCard
-            to="/controller"
-            title="Cast test"
-            subtitle="Send a test message"
             color="accent"
-            icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 10a7 7 0 0 1 14 0"/><line x1="12" y1="3" x2="12" y2="17"/></svg>}
+            icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="22" x2="16" y2="22"/><line x1="12" y1="18" x2="12" y2="22"/></svg>}
           />
         </div>
 

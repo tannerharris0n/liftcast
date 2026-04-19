@@ -7,6 +7,7 @@ import Plans from './routes/Plans.jsx';
 import PlanDetail from './routes/PlanDetail.jsx';
 import Workout from './routes/Workout.jsx';
 import History from './routes/History.jsx';
+import Dashboard from './routes/Dashboard.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import { useAuth } from './contexts/AuthContext.jsx';
 
@@ -40,6 +41,7 @@ export default function App() {
       <Route path="/workout/:workoutId" element={<Protected><Workout /></Protected>} />
       <Route path="/workout" element={<Protected><Workout /></Protected>} />
       <Route path="/history" element={<Protected><History /></Protected>} />
+      <Route path="/dashboard" element={<Protected><Dashboard /></Protected>} />
       <Route path="/cast" element={<Protected><Display /></Protected>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

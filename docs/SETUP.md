@@ -1,139 +1,105 @@
 # LiftCast — detailed setup
 
-This is the long version with every click spelled out. For the short
-version see `README.md`.
+## Migrations
 
-## 1. Create a Supabase project
+Run all three in order in the Supabase SQL editor:
 
-1. Sign in at https://supabase.com and click **New project**.
-2. Pick an org, give it a name (`liftcast`), set a strong database
-   password (save it), and pick the region closest to you. `us-west-1`
-   is the right pick for PNW.
-3. Wait for the project to provision (~2 min).
+1. `supabase/migrations/001_initial.sql` — profiles, active_sessions,
+   realtime publication
+2. `supabase/migrations/002_exercises_plans_sessions.sql` — exercises
+   (with seed), plans, workouts, sessions
+3. `supabase/migrations/003_plan_adjustments.sql` — plan_adjustments
+   audit table (new in v1.2)
 
-## 2. Capture your keys
+Verify after 003:
+- **Table Editor** → `plan_adjustments` exists with RLS on
+- **SQL Editor** run `select count(*) from public.exercises;` →
+  returns 35
 
-1. **Project Settings → API**.
-2. Copy **Project URL** and **Project API keys → anon / public**.
-3. Paste both into your local `.env`:
-   ```
-   VITE_SUPABASE_URL=https://xxxxxxxxxxxx.supabase.co
-   VITE_SUPABASE_ANON_KEY=eyJhbGciOi...
-   ```
+## Upgrading an existing install from v1.1
 
-The anon key is safe to expose in the client bundle. RLS is what actually
-protects the data.
+The only new thing is migration 003. Env vars are unchanged. Process:
 
-## 3. Run the migration
+1. Run `003_plan_adjustments.sql` in Supabase SQL editor
+2. Copy the v1.2 files over your `C:\Projects\liftcast` directory
+3. `npm install` (no new dependencies, but lockfile will refresh)
+4. `git add . && git commit -m "feat: v1.2.0" && git push`
+5. Railway auto-deploys
 
-1. Open **SQL Editor** in the Supabase dashboard.
-2. Click **+ New query**.
-3. Paste the full contents of `supabase/migrations/001_initial.sql`.
-4. Click **Run**.
-5. Confirm under **Table Editor** that `profiles` and `active_sessions`
-   exist and that both show RLS enabled (the shield icon).
-6. Under **Database → Publications → supabase_realtime**, confirm that
-   `active_sessions` is listed. The migration adds it automatically, but
-   it's worth verifying.
+No migration data loss; adjustments only start logging from v1.2 usage.
 
-## 4. Configure auth
+## Testing the adapt flow locally
 
-1. **Authentication → Providers**. Make sure **Email** is enabled.
-   Magic-link signup works with the default settings.
-2. **Authentication → URL Configuration**. Set:
-   - **Site URL** = your deployed URL (e.g. `https://liftcast.tannerharrison.com`)
-   - **Redirect URLs** = add both your local dev URL
-     (`http://localhost:5173`) and your deployed URL.
-3. (Optional, for production) **Authentication → Email Templates** → edit
-   the confirmation and magic-link templates so they don't look like
-   generic Supabase emails.
+You need enough session history to make adaptation meaningful. Fastest
+path:
 
-If you want to skip email entirely for quick testing:
-- **Authentication → Providers → Email** → turn off "Confirm email".
-  You can sign up with any email/password and immediately sign in, no
-  inbox round-trip.
+1. Sign up, generate a plan with 2 weeks / 3 sessions per week (short)
+2. Open `/workout/{id}` for each of the 3 week-1 workouts and log a
+   few sets on each. Finish each one (hit "Save session and exit" on
+   the completion screen).
+3. Go to **Plans** → tap your plan → you should see "Ready to adapt
+   week 2 based on week 1" at the top.
+4. Tap **Adapt plan**. Wait 10-30 seconds for Claude to respond.
+5. Preview appears with a summary and a list of proposed changes.
+   Uncheck any you don't want. Apply.
+6. Open a week-2 workout to confirm the prescriptions updated.
 
-## 5. Local development
+If the home page doesn't show the adapt prompt but the Plan detail
+page does — reload the home page. Home pulls the active plan's
+sessions on mount.
 
-```powershell
-cd C:\Projects\liftcast
-npm install
-cp .env.example .env
-# paste your Supabase URL + anon key into .env
-npm run dev
-```
+## Plan generation vs adaptation — when to use which
 
-Vite starts on http://localhost:5173. Open it, create an account, sign
-in. You should land on the Home page with **Controller** and **Display**
-cards.
+**Generate a new plan** (`/plans` → Generate new) when:
+- Starting fresh after a break
+- Changing equipment availability (bought new stuff, lost access to bench)
+- Shifting goal (moving from fat loss to hypertrophy)
+- Current plan feels fundamentally wrong (not a small tweak)
 
-### Testing the sync locally
+**Adapt the current plan** (`/plans/:id` → Adapt plan) when:
+- You finished a week and want next week updated based on what you did
+- Some exercises are way too easy/hard but the overall structure is fine
+- You missed one or two exercises and want them swapped
 
-1. In one browser tab, go to `/controller`.
-2. In another tab (or another browser, or another device on the same
-   network), sign in with the same account and go to `/cast`.
-3. In the controller, type "hello" and hit **Cast to display**.
-4. The display should update immediately with "hello" in big text and a
-   live "N seconds ago" counter.
+Adaptation preserves your plan identity and history; generation
+creates a brand new plan.
 
-If it doesn't update:
-- Check the browser console on both tabs for Supabase errors.
-- Under Supabase **Database → Publications**, confirm `active_sessions`
-  is published.
-- Confirm RLS policies exist on `active_sessions` (the migration adds
-  them; if you ran it with errors, some may be missing).
+## Anthropic usage and cost
 
-## 6. Deploying to Railway
+Default model is `claude-sonnet-4-6`. Override with
+`ANTHROPIC_MODEL=claude-haiku-4-5` for ~3× cheaper and faster if you
+find Sonnet 4.6 overkill. Haiku does fine on adaptation (smaller
+decision space than full generation) but can be noticeably worse at
+the initial plan.
 
-1. Commit and push:
-   ```powershell
-   git init
-   git add .
-   git commit -m "feat: LiftCast v1.0.0 scaffold"
-   git branch -M main
-   git remote add origin git@github.com:tannerharris0n/liftcast.git
-   git push -u origin main
-   ```
-2. In Railway, **New Project → Deploy from GitHub repo → liftcast**.
-3. Railway auto-detects `nixpacks.toml` and runs `npm ci && npm run build`.
-4. **Variables**. Add:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-
-   These must be present at build time (Vite inlines them into the
-   bundle). Setting them post-deploy and not redeploying is the #1
-   source of "it works locally but not on Railway."
-5. **Settings → Networking → Generate Domain** for a quick `*.up.railway.app`
-   URL, or **Custom Domain** for `liftcast.tannerharrison.com` and CNAME
-   it in Cloudflare (proxy off, DNS only, to match your existing pattern).
-6. Redeploy from the Railway dashboard if you added env vars after the
-   first deploy.
-7. Go back to Supabase → **Authentication → URL Configuration** and add
-   the Railway URL and your custom domain to the allowed redirect list.
-
-## 7. Garage machine (Xubuntu)
-
-See `scripts/kiosk/README.md`.
+Typical run sizes for Sonnet 4.6:
+- Plan generation (4 weeks, 4/wk): ~4k input + ~3k output ≈ $0.06
+- Plan adaptation (8 upcoming workouts): ~2k input + ~1k output ≈ $0.02
 
 ## Troubleshooting
 
-**"Supabase not configured" on load.** The `VITE_SUPABASE_URL` or
-`VITE_SUPABASE_ANON_KEY` env var wasn't present at build time. Set it
-and redeploy.
+**Home page "Week N is complete" card appears but adaptation fails
+with "no performance data".** The home page uses
+`mostRecentCompletedWeek` which only counts workouts with a completed
+session row. If you hit "End workout early" without saving, no
+session row is created. Finish a workout properly (log at least one
+set, then complete) to fix.
 
-**Display never updates when controller casts.** Most likely the
-realtime publication doesn't include `active_sessions`. Run:
-```sql
-alter publication supabase_realtime add table public.active_sessions;
-```
+**Applied adjustments don't show up in the workout.** The Workout
+route hydrates from the DB on mount. If you have a stale tab open, it
+won't re-render. Refresh or re-navigate to the workout.
 
-**Magic link emails not arriving.** Supabase's default SMTP is rate-limited
-(4/hr per project). For heavier use, configure custom SMTP under
-**Project Settings → Auth → SMTP**.
+**Adjustment history is missing on the Plan detail page after
+applying.** Race condition between apply and reload — try refreshing
+the plan page. All adjustments persist to `plan_adjustments` with
+their full `changes` array.
 
-**Cursor keeps showing on the kiosk.** Make sure `unclutter` is running
-(the installer starts it). Check: `pgrep unclutter`.
+**Wake lock API warnings in the console.** Expected on http:// origins
+(localhost excepted). Deploy to HTTPS for the kiosk to hold the screen
+on.
 
-**Kiosk screen blanks after 10 min.** XFCE's power manager may be
-overriding the DPMS settings. Open **Settings → Power Manager** and
-confirm everything's set to "Never."
+**Rest timer ends but the display doesn't return to the workout
+view.** The display sets `restTimer: null` implicitly when the
+controller logs the next set. If you let the timer complete without
+logging a set, the display stays on the "Go when ready" screen — this
+is intentional.

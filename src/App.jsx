@@ -3,6 +3,10 @@ import Login from './routes/Login.jsx';
 import Home from './routes/Home.jsx';
 import Controller from './routes/Controller.jsx';
 import Display from './routes/Display.jsx';
+import Plans from './routes/Plans.jsx';
+import PlanDetail from './routes/PlanDetail.jsx';
+import Workout from './routes/Workout.jsx';
+import History from './routes/History.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import { useAuth } from './contexts/AuthContext.jsx';
 
@@ -19,41 +23,24 @@ export default function App() {
             <code className="text-accent">VITE_SUPABASE_ANON_KEY</code> in your{' '}
             <code className="text-accent">.env</code> file, then restart.
           </p>
-          <p className="text-text-dim text-sm">
-            See README.md for full setup instructions.
-          </p>
         </div>
       </div>
     );
   }
 
+  const Protected = ({ children }) => <ProtectedRoute>{children}</ProtectedRoute>;
+
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
-      <Route
-        path="/"
-        element={
-          <ProtectedRoute>
-            <Home />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/controller"
-        element={
-          <ProtectedRoute>
-            <Controller />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/cast"
-        element={
-          <ProtectedRoute>
-            <Display />
-          </ProtectedRoute>
-        }
-      />
+      <Route path="/" element={<Protected><Home /></Protected>} />
+      <Route path="/controller" element={<Protected><Controller /></Protected>} />
+      <Route path="/plans" element={<Protected><Plans /></Protected>} />
+      <Route path="/plans/:planId" element={<Protected><PlanDetail /></Protected>} />
+      <Route path="/workout/:workoutId" element={<Protected><Workout /></Protected>} />
+      <Route path="/workout" element={<Protected><Workout /></Protected>} />
+      <Route path="/history" element={<Protected><History /></Protected>} />
+      <Route path="/cast" element={<Protected><Display /></Protected>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

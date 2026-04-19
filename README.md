@@ -1,133 +1,198 @@
 # LiftCast
 
-Workout app with phone-to-monitor sync. Your phone is the controller, a
-monitor in the garage is the display, and they stay in lockstep over
-Supabase realtime.
+Workout app with phone-to-monitor sync and AI-driven plan adaptation.
+Your phone is the controller, a monitor in the garage is the display,
+and Claude revises your plan as you actually lift.
 
-**v1.0.0** ships the plumbing: auth, the realtime session channel, a cast
-test that proves end-to-end sync, and the kiosk installer for the garage
-machine. Plan generator, exercise library, and workout tracking land in
-v1.1.
+**v1.2.0** adds dynamic adaptation: after each completed week, Claude
+reviews your actual reps, weights, and skipped sets, and proposes
+targeted changes to upcoming workouts. Micro-level: every exercise
+tile now shows "last time" performance and pre-fills your weight input.
+
+## What each version added
+
+- **v1.0** — auth, Supabase realtime, phone→monitor cast
+- **v1.1** — exercise library, AI plan generator, active workout mode,
+  rest timer (fullscreen on the display), session history
+- **v1.2** — "last time" pre-fill, weekly plan adaptation, per-plan
+  detail view with adjustment history
 
 ## Stack
 
 - React 18 + Vite + Tailwind (Plus Jakarta Sans, dark theme)
 - Supabase (auth, realtime, Postgres)
-- Express (CommonJS) serving the built SPA
+- Anthropic Claude Sonnet 4.6 for generation and adaptation
+- Express (CommonJS) serving the SPA and AI endpoints
 - Railway-ready via `nixpacks.toml`
 
-## Quick setup
+## How adaptation works
 
-### 1. Supabase project
+When you finish all sessions in a week, a card appears on the home
+screen: "Week N is complete". Tap it (or open the plan from Plans →
+plan row → Adapt plan) and the client:
 
-Go to https://supabase.com, create a new project, then:
+1. Builds a per-exercise performance report from your sessions in that
+   week (reps hit vs target, avg weight, skipped/crushed/struggled
+   classification)
+2. Sends the plan, the upcoming workouts, the report, and the
+   filtered exercise catalog to `/api/ai/adapt-plan`
+3. Claude returns structured `update_prescription`, `swap_exercise`, or
+   `remove` actions with a short reason for each
+4. You get a diff preview ("3×8-10 → 3×9-11 · hit top of range 3/3
+   sets") with per-change checkboxes. Uncheck anything you don't want.
+5. Apply — workouts get updated in-place, and the full proposal is
+   logged to `plan_adjustments` for audit.
 
-- **Project Settings → API** → copy the project URL and the `anon` key.
-- **SQL Editor** → paste `supabase/migrations/001_initial.sql` and run it.
-  This creates `profiles` and `active_sessions`, enables RLS, and adds
-  `active_sessions` to the `supabase_realtime` publication.
-- **Authentication → Providers** → make sure Email is enabled. If you want
-  magic links to hit your deployed URL, set the Site URL and redirect URLs
-  under **Authentication → URL Configuration**.
+Guidance given to the model (in the system prompt):
 
-### 2. Local install
+- "crushed" consistently → bump top of rep range by 2, or add a set on
+  isolation work
+- "hit" top of range consistently → bump range up by 1 (e.g. 8-10 → 9-11)
+- "struggled" or "missed" → keep the same prescription or swap to an
+  easier variant
+- "NOT DONE" (skipped entirely) → consider swap or remove
+- Be conservative — change 3-6 exercises, not everything. Only change
+  what the data supports.
+
+## Quick setup (if upgrading from v1.1)
+
+1. Run the new migration: paste
+   `supabase/migrations/003_plan_adjustments.sql` into Supabase SQL
+   editor and run. Creates the `plan_adjustments` table with RLS.
+2. No new env vars. `ANTHROPIC_API_KEY` is already required from v1.1.
+3. Copy the v1.2 files over, `npm install`, `git push`. Railway will
+   rebuild.
+
+## First-time setup
+
+### 1. Supabase
+
+Create project at https://supabase.com, grab URL + anon key from
+**Project Settings → API**, paste into `.env` as `VITE_SUPABASE_URL`
+and `VITE_SUPABASE_ANON_KEY`.
+
+Run the migrations in order, in SQL Editor:
+1. `supabase/migrations/001_initial.sql`
+2. `supabase/migrations/002_exercises_plans_sessions.sql`
+3. `supabase/migrations/003_plan_adjustments.sql`
+
+### 2. Anthropic
+
+Get a key at https://console.anthropic.com. Set `ANTHROPIC_API_KEY` in
+`.env` locally and in Railway's Variables for deploy.
+
+A plan generation runs about a penny. An adaptation is a bit cheaper
+because the catalog is filtered to exercises already in your plan.
+
+### 3. Local
 
 ```powershell
 npm install
 cp .env.example .env
-# edit .env and paste in VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY
+# fill in the Supabase and Anthropic keys
 ```
 
-### 3. Run it
-
-Two terminals:
-
+Run in two terminals:
 ```powershell
-# Terminal 1 - frontend
-npm run dev
-```
-
-```powershell
-# Terminal 2 - backend (only needed for API routes; dev works without it)
 npm run server
 ```
-
-Open http://localhost:5173, sign up, sign in. In one tab open
-`/controller`, in another open `/cast`, type a message, hit **Cast to
-display**, and watch the other tab update in real time.
+```powershell
+npm run dev
+```
 
 ### 4. Deploy (Railway)
 
 ```powershell
-git init
 git add .
-git commit -m "feat: LiftCast v1.0.0 scaffold"
-git branch -M main
-git remote add origin git@github.com:tannerharris0n/liftcast.git
-git push -u origin main
+git commit -m "feat: LiftCast v1.2.0 - adaptive plans"
+git push
 ```
 
-In Railway:
-- **New Project → Deploy from GitHub** → pick `tannerharris0n/liftcast`
-- **Variables** → set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`
-  (these need to be present at build time, not just runtime)
-- **Settings → Networking** → generate a domain, or add your custom
-  domain (e.g. `liftcast.tannerharrison.com`) and CNAME it in Cloudflare
-- **Deploy**
+Railway vars:
 
-Health check lives at `/api/health`.
+| Name | Required by | When read |
+|---|---|---|
+| `VITE_SUPABASE_URL` | Vite build | Build time |
+| `VITE_SUPABASE_ANON_KEY` | Vite build | Build time |
+| `ANTHROPIC_API_KEY` | server | Runtime on each /api/ai/* request |
+| `ANTHROPIC_MODEL` | server | Runtime (optional, default `claude-sonnet-4-6`) |
 
 ### 5. Garage kiosk
 
-On the old 2GB machine running Xubuntu 24.04:
+Unchanged since v1.0. See `scripts/kiosk/README.md`.
 
-```bash
-cd scripts/kiosk
-chmod +x install-kiosk.sh
-LIFTCAST_URL="https://liftcast.tannerharrison.com/cast" ./install-kiosk.sh
+## Routes
+
+- `/login` — auth
+- `/` — home, shows next workout + adapt prompt when eligible
+- `/plans` — list all plans
+- `/plans/:id` — plan detail, trigger adaptation, adjustment history
+- `/workout/:id` — active workout controller (phone)
+- `/history` — session history
+- `/cast` — garage display
+
+## API
+
+- `GET /api/health` — status, model, anthropic_configured flag
+- `POST /api/ai/generate-plan` — auth'd, generates full plan JSON
+- `POST /api/ai/adapt-plan` — auth'd, returns validated adjustments for
+  upcoming workouts based on a completed week's performance
+
+Both AI endpoints use Claude's `tool_use` to force structured output,
+then server-side validate that referenced workout/exercise IDs exist.
+
+## Data shape
+
+### active_sessions.state (realtime-broadcast)
+
+```json
+{
+  "mode": "idle | test | workout",
+  "workout": {
+    "id": "uuid", "name": "Upper A",
+    "exercises": [{ "exercise_id", "name", "sets", "reps", "rest_sec", "cues": [...] }],
+    "currentExerciseIdx": 0, "currentSetNumber": 1,
+    "completedSets": [{ "exerciseIdx", "setNumber", "actualReps", "weightKg", "timestamp" }],
+    "startedAt": 1234567890
+  },
+  "restTimer": { "startedAt": 1234567890, "durationSec": 90 }
+}
 ```
 
-See `scripts/kiosk/README.md` for auto-login setup and troubleshooting.
+### plan_adjustments.changes (audit)
 
-## Project layout
-
-```
-liftcast/
-├── server.cjs              Express server (prod)
-├── src/
-│   ├── App.jsx             Routes: /login, /, /controller, /cast
-│   ├── contexts/           AuthContext
-│   ├── lib/                Supabase client + session helpers
-│   ├── routes/             Page components
-│   └── index.css           Tailwind base + component classes
-├── supabase/migrations/    SQL migrations (run in SQL editor)
-├── scripts/kiosk/          Xubuntu kiosk installer
-├── nixpacks.toml           Railway build config
-└── docs/SETUP.md           Longer setup notes
+```json
+[
+  {
+    "workout_id": "uuid",
+    "exercise_id": "db_bench_press",
+    "action": "update_prescription",
+    "before": { "sets": 3, "reps": "8-10", "rest_sec": 90 },
+    "new_prescription": { "sets": 3, "reps": "9-11" },
+    "reason": "Hit 10/10/10 reps in week 1 — progress the rep range"
+  }
+]
 ```
 
-## How the sync works
+## Troubleshooting
 
-1. Both clients (controller + display) are signed into the same Supabase
-   account.
-2. `active_sessions` is a single row per user, holding a JSONB `state`
-   blob. RLS makes sure you can only see your own row.
-3. The display subscribes to `postgres_changes` on that row via
-   `supabase.channel(...).on('postgres_changes', ...)`.
-4. The controller writes the full `state` blob via `upsert`. The
-   postgres change event fires; the display re-renders.
+**Adapt button is disabled.** You haven't fully completed a week yet.
+All workouts in a single week need to have at least one saved session.
 
-The state shape is defined in `src/lib/session.js`. For v1.0.0 it only
-carries `mode: 'test'` and a `message` string; v1.1 fills in the
-workout/exercise/timer fields.
+**Adaptation says "no performance data".** Same — the weekly report is
+empty. Finish at least one full week of the plan and try again.
 
-## What's next
+**Some adjustments show in "dropped" list.** Claude referenced a
+workout_id or exercise_id that didn't exist. The server validates and
+drops anything invalid before returning. Rare with Sonnet 4.6.
 
-- v1.1: exercise library (wger), plan generator (Anthropic API), workout
-  mode on both sides, rest timer, session history
-- v1.2: weight loss dashboard, streak, estimated calorie burn
-- v1.3: polish pass — transitions, haptics, ambient dashboard
+**"Last time" tile shows wrong weight.** It pulls the *heaviest*
+weight from your last session on that exercise. Edit the weight
+manually and the next log will reflect reality.
+
+**Plan detail → Adapt button returns anthropic_not_configured.** Set
+`ANTHROPIC_API_KEY` in Railway Variables and restart the service.
 
 ## Version
 
-1.0.0
+1.2.0

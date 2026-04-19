@@ -17,11 +17,9 @@ export default function Controller() {
   const [message, setMessage] = useState('');
   const [lastError, setLastError] = useState(null);
 
-  // Hydrate and subscribe to realtime updates
   useEffect(() => {
     if (!user) return;
     let unsub = null;
-
     (async () => {
       const existing = await readSessionState(user.id);
       if (existing) setState(existing);
@@ -31,10 +29,7 @@ export default function Controller() {
       });
       setConnected(true);
     })();
-
-    return () => {
-      if (unsub) unsub();
-    };
+    return () => { if (unsub) unsub(); };
   }, [user]);
 
   async function handleTestCast() {
@@ -44,7 +39,7 @@ export default function Controller() {
       await writeSessionState(user.id, {
         ...EMPTY_SESSION_STATE,
         mode: 'test',
-        message: message || 'Hello from the controller!',
+        test: { message: message || 'Hello from the controller!' }
       });
     } catch (err) {
       setLastError(err.message || 'Cast failed');
@@ -85,10 +80,10 @@ export default function Controller() {
         </header>
 
         <div className="card p-6 mb-4">
-          <h2 className="text-lg font-semibold mb-4">Push a message to the display</h2>
+          <h2 className="text-lg font-semibold mb-4">Push a test message to the display</h2>
           <p className="text-text-muted text-sm mb-4">
-            This writes to your <code className="text-accent bg-bg-raised px-1 rounded">active_sessions</code> row.
-            Any tab open to <code className="text-accent bg-bg-raised px-1 rounded">/cast</code> updates instantly.
+            For real workouts, use the <Link to="/plans" className="text-accent hover:underline">Plans</Link> page.
+            This panel just proves the realtime sync is working.
           </p>
 
           <div className="space-y-3">
@@ -128,32 +123,27 @@ export default function Controller() {
               <span className="font-medium">{state.mode}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-text-muted">Message</span>
-              <span className="font-medium">{state.message || '—'}</span>
+              <span className="text-text-muted">Test message</span>
+              <span className="font-medium">{state.test?.message || '—'}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-text-muted">Active workout</span>
+              <span className="font-medium">{state.workout?.name || '—'}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-text-muted">Updated</span>
               <span className="font-medium tabular">
-                {state.updatedAt
-                  ? new Date(state.updatedAt).toLocaleTimeString()
-                  : '—'}
+                {state.updatedAt ? new Date(state.updatedAt).toLocaleTimeString() : '—'}
               </span>
             </div>
           </div>
 
           <details className="mt-4">
-            <summary className="text-xs text-text-muted cursor-pointer hover:text-text">
-              Raw JSON
-            </summary>
+            <summary className="text-xs text-text-muted cursor-pointer hover:text-text">Raw JSON</summary>
             <pre className="mt-2 bg-bg text-xs p-3 rounded-lg overflow-x-auto border border-border-subtle">
               {JSON.stringify(state, null, 2)}
             </pre>
           </details>
-        </div>
-
-        <div className="mt-6 text-sm text-text-muted">
-          Open <Link to="/cast" className="text-accent hover:underline">/cast</Link>{' '}
-          in another tab (or on the garage monitor) to see this sync live.
         </div>
       </div>
     </div>

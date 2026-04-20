@@ -1,46 +1,81 @@
-# LiftCast garage kiosk
+# LiftCast garage kiosk (v1.4)
 
-Turn an old machine into a single-purpose wall display that boots straight
-into LiftCast's `/cast` page in fullscreen Chromium.
+Turn an old machine into a wall display that boots straight into the
+LiftCast display, gated by Cloudflare Access.
 
 ## Recommended distro
 
-**Xubuntu 24.04 LTS.** Same Ubuntu package base you already know, but XFCE
-idles around 400–500MB so the 2GB box has room for Chromium. GNOME Ubuntu
-would work but spends most of your RAM on desktop shell effects you can't
-see.
+**Xubuntu 24.04 LTS.** XFCE idles around 400-500MB so the 2GB box has
+room for Chromium. Fresh Xubuntu install is cleanest; if you already
+run plain Ubuntu you can convert in place with
+`sudo apt install xubuntu-desktop`.
 
-If you already have regular Ubuntu installed, you have two options:
+## Auth flow (new in v1.4)
 
-1. Fresh Xubuntu install (cleanest). Grab the ISO from
-   https://xubuntu.org/download and flash it.
-2. Convert in place: `sudo apt install xubuntu-desktop`, log out, pick
-   "Xubuntu session" at the login screen.
+v1.4 removed the Supabase sign-in screen entirely. Auth is now:
+
+1. Kiosk loads `https://lift.tannerharrison.com/cast?user=tanner`
+2. Cloudflare Access intercepts, redirects to GitHub for OAuth
+3. After GitHub auth, CF Access sets a cookie (~24h lifetime, renews)
+4. LiftCast's backend reads the CF Access JWT, finds/creates the
+   Supabase user for that email, and establishes a session
+5. The display mirrors the user named in the `?user=` query param
+
+The cookie persists in the dedicated profile dir
+(`~/.config/liftcast-kiosk`), so signing in once covers many reboots.
 
 ## Install
 
-On the garage machine, after logging into your user account:
+On the garage machine, logged into your user account:
 
 ```bash
-# Clone or scp this project over
 cd liftcast/scripts/kiosk
 chmod +x install-kiosk.sh
 
-# Set the URL your display should load (the /cast route of your deploy)
-LIFTCAST_URL="https://liftcast.tannerharrison.com/cast" ./install-kiosk.sh
+# Set the URL with the slug of whose session the display should mirror.
+# "tanner" and "jane" are slugs derived from the email local-part; see
+# the profiles table if you need to check.
+LIFTCAST_URL="https://lift.tannerharrison.com/cast?user=tanner" ./install-kiosk.sh
 ```
 
-The script will:
-- install Chromium, unclutter, xdotool
-- disable the screensaver, screen blanking, and DPMS
-- drop a launcher at `~/.local/bin/liftcast-kiosk`
-- add an XFCE autostart entry so it runs on login
+The installer:
+- Installs Chromium, unclutter, xdotool
+- Disables screensaver, screen blanking, DPMS
+- Drops a launcher at `~/.local/bin/liftcast-kiosk`
+- Adds an XFCE autostart entry
+
+## First boot
+
+**You need a keyboard attached for the first boot** to complete the
+GitHub OAuth flow. After that, the Cloudflare Access cookie persists
+and the kiosk boots silently.
+
+If the GitHub login prompt is a popup instead of a redirect, Chromium
+may not handle it well in kiosk mode. In that case: plug in a
+keyboard, press `F11` to exit fullscreen temporarily, complete the
+sign-in, press `F11` again.
+
+## Switching whose session is shown
+
+Edit `~/.local/bin/liftcast-kiosk`, change the `URL=` line, then:
+
+```bash
+pkill chromium
+~/.local/bin/liftcast-kiosk
+```
+
+Slugs come from `profiles.display_name_slug` in Supabase. By default
+they're derived from the email local-part (everything before the @).
+If you want a cleaner slug you can update it directly:
+
+```sql
+update profiles set display_name_slug = 'tanner' where email = 'tanner@example.com';
+```
 
 ## Auto-login
 
-For a true kiosk, the machine should boot past the login screen automatically.
+For a true kiosk, the machine should bypass the XFCE login screen:
 
-Easiest path:
 ```bash
 sudo nano /etc/lightdm/lightdm.conf.d/50-autologin.conf
 ```
@@ -52,26 +87,33 @@ autologin-user=YOUR_USERNAME
 autologin-user-timeout=0
 ```
 
-Replace `YOUR_USERNAME` and reboot.
-
-## Signing into Supabase on the display
-
-The first time the kiosk boots, you'll see the LiftCast sign-in page.
-Plug in a keyboard, sign in with the same account you use on your phone,
-and tick "remember me." Supabase persists the session in the dedicated
-user-data dir (`~/.config/liftcast-kiosk`), so you only do this once.
+Then reboot.
 
 ## Exiting kiosk mode
 
-If you need to get out of fullscreen Chromium without a keyboard:
+If you need to get out of fullscreen without a keyboard:
 - `Ctrl+Alt+F2` to switch to a TTY
-- log in
-- `pkill chromium`
+- Log in, `pkill chromium`
 - `Ctrl+Alt+F7` to return
 
-Or just power-cycle — nothing persistent breaks.
+Or just power-cycle.
 
-## Updating the URL later
+## Troubleshooting
 
-Edit the line `URL="..."` in `~/.local/bin/liftcast-kiosk`, then either
-reboot or `pkill chromium` to relaunch.
+**Kiosk shows "Not signed in" or the Cloudflare login page won't let
+you through.** The GitHub email you're signing in with isn't in the
+CF Access policy allowlist. Add it in Zero Trust -> Access ->
+Applications -> LiftCast -> Policies.
+
+**Kiosk shows "No user found with slug ..."** The slug in the URL
+doesn't match any `profiles.display_name_slug` in Supabase. Check
+the profiles table; the slug auto-populates from the email on first
+login but you can override it in SQL.
+
+**Cookie keeps expiring and I have to re-auth daily.** That's CF
+Access's session duration. You can bump it in Zero Trust -> Access ->
+Applications -> LiftCast -> Session Duration. 24 hours is the default.
+
+**Wake lock warnings in the console.** Wake Lock API only works on
+HTTPS. Deploying LiftCast behind your custom domain gets you HTTPS
+for free via Cloudflare.

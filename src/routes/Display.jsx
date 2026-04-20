@@ -1,11 +1,12 @@
 import { useEffect, useState, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import {
   readSessionState,
   subscribeSessionState,
   EMPTY_SESSION_STATE
 } from '../lib/session.js';
+import { findUserBySlug } from '../lib/data.js';
 import { RestTimerFullscreen } from '../components/RestTimer.jsx';
 
 function useNow(intervalMs = 1000) {
@@ -228,27 +229,52 @@ function UnknownModeView({ state }) {
 // Main Display component
 // ---------------------------------------------------------------------------
 export default function Display() {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const userSlug = searchParams.get('user');
   const [state, setState] = useState(EMPTY_SESSION_STATE);
   const [connected, setConnected] = useState(false);
   const [showControls, setShowControls] = useState(false);
+  const [targetUser, setTargetUser] = useState(null);
+  const [slugError, setSlugError] = useState(null);
   const now = useNow(1000);
   useWakeLock();
 
+  // Resolve the target user - either from ?user=<slug> or the signed-in user
   useEffect(() => {
-    if (!user) return;
+    let cancelled = false;
+    (async () => {
+      if (userSlug) {
+        const profile = await findUserBySlug(userSlug);
+        if (cancelled) return;
+        if (profile) {
+          setTargetUser({ id: profile.id, display_name: profile.display_name, slug: profile.display_name_slug });
+          setSlugError(null);
+        } else {
+          setSlugError('No user found with slug "' + userSlug + '"');
+          setTargetUser(user ? { id: user.id, display_name: null, slug: null } : null);
+        }
+      } else if (user) {
+        setTargetUser({ id: user.id, display_name: null, slug: null });
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [userSlug, user]);
+
+  useEffect(() => {
+    if (!targetUser) return;
     let unsub = null;
     (async () => {
-      const existing = await readSessionState(user.id);
+      const existing = await readSessionState(targetUser.id);
       if (existing) setState(existing);
-      unsub = subscribeSessionState(user.id, (newState) => {
+      unsub = subscribeSessionState(targetUser.id, (newState) => {
         if (newState) setState(newState);
         setConnected(true);
       });
       setConnected(true);
     })();
     return () => { if (unsub) unsub(); };
-  }, [user]);
+  }, [targetUser]);
 
   useEffect(() => {
     if (!showControls) return;
@@ -288,11 +314,22 @@ export default function Display() {
         <div className="flex items-center gap-2 text-xs bg-bg-alt/80 backdrop-blur border border-border-subtle rounded-full px-3 py-1.5">
           <span className={`w-2 h-2 rounded-full ${connected ? 'bg-ok' : 'bg-text-dim'}`} />
           <span className="text-text-muted">{connected ? 'live' : 'connecting'}</span>
+          {targetUser?.display_name && (
+            <>
+              <span className="text-text-dim">·</span>
+              <span className="text-accent">{targetUser.display_name}</span>
+            </>
+          )}
           <span className="text-text-dim">·</span>
           <Link to="/" className="text-text-muted hover:text-text">menu</Link>
           <span className="text-text-dim">·</span>
-          <button onClick={signOut} className="text-text-muted hover:text-text">sign out</button>
+          <a href="/cdn-cgi/access/logout" className="text-text-muted hover:text-text">sign out</a>
         </div>
+        {slugError && (
+          <div className="mt-2 bg-danger/20 border border-danger/40 text-danger text-xs px-3 py-1.5 rounded-full">
+            {slugError} - falling back to signed-in user
+          </div>
+        )}
       </div>
     </div>
   );

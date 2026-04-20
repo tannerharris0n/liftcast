@@ -1,5 +1,4 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
-import Login from './routes/Login.jsx';
 import Home from './routes/Home.jsx';
 import Controller from './routes/Controller.jsx';
 import Display from './routes/Display.jsx';
@@ -33,7 +32,6 @@ export default function App() {
 
   return (
     <Routes>
-      <Route path="/login" element={<Login />} />
       <Route path="/" element={<Protected><Home /></Protected>} />
       <Route path="/controller" element={<Protected><Controller /></Protected>} />
       <Route path="/plans" element={<Protected><Plans /></Protected>} />

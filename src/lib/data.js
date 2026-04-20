@@ -12,6 +12,35 @@ export async function listExercises({ equipment } = {}) {
   return data.filter((ex) => (ex.equipment || []).some((e) => set.has(e)));
 }
 
+// ---------------------------------------------------------------------------
+// Profiles - multi-user helpers (v1.4)
+// ---------------------------------------------------------------------------
+
+/** List all profiles (household view). */
+export async function listProfiles() {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, display_name, display_name_slug, email')
+    .order('display_name');
+  if (error) throw error;
+  return data || [];
+}
+
+/** Look up a user by their display_name_slug. Used by /cast?user=<slug>. */
+export async function findUserBySlug(slug) {
+  if (!slug) return null;
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, display_name, display_name_slug, email')
+    .eq('display_name_slug', slug.toLowerCase())
+    .maybeSingle();
+  if (error) {
+    console.warn('[profiles] findUserBySlug failed', error);
+    return null;
+  }
+  return data;
+}
+
 export async function getExercise(id) {
   const { data, error } = await supabase.from('exercises').select('*').eq('id', id).maybeSingle();
   if (error) throw error;

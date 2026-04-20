@@ -1,36 +1,31 @@
 #!/usr/bin/env bash
 # LiftCast kiosk installer for Xubuntu 24.04 (XFCE)
-# Boots the garage machine straight into fullscreen Chromium pointed at /cast.
+# v1.4: auth is via Cloudflare Access. Kiosk boots into Chromium at the
+# /cast URL; first time it runs it hits the CF Access login (GitHub),
+# then lands on the display. Cookie persists in a dedicated profile dir.
 #
 # Usage:
-#   LIFTCAST_URL="https://your-deployed-url.com/cast" ./install-kiosk.sh
+#   LIFTCAST_URL="https://lift.tannerharrison.com/cast?user=tanner" ./install-kiosk.sh
 #
-# Or set it interactively when prompted.
+# The ?user=<slug> query param tells the display whose session to mirror.
+# Omit it to mirror the signed-in user's own session.
 
 set -euo pipefail
 
-# ----------------------------------------------------------------------------
-# 0. Sanity checks
-# ----------------------------------------------------------------------------
 if [[ $EUID -eq 0 ]]; then
   echo "Run this as your regular user (not root). It will sudo when needed."
   exit 1
 fi
 
 if ! command -v xfconf-query >/dev/null 2>&1; then
-  echo "This script targets Xubuntu / XFCE. xfconf-query was not found."
-  echo "Install Xubuntu 24.04, log in, open a terminal, and run this again."
+  echo "This script targets Xubuntu / XFCE."
   exit 1
 fi
 
-# ----------------------------------------------------------------------------
-# 1. Determine the display URL
-# ----------------------------------------------------------------------------
 DISPLAY_URL="${LIFTCAST_URL:-}"
 if [[ -z "$DISPLAY_URL" ]]; then
-  read -rp "Enter the full URL the kiosk should open (e.g. https://liftcast.tannerharrison.com/cast): " DISPLAY_URL
+  read -rp "Enter the full URL to load (e.g. https://lift.tannerharrison.com/cast?user=tanner): " DISPLAY_URL
 fi
-
 if [[ -z "$DISPLAY_URL" ]]; then
   echo "No URL provided. Aborting."
   exit 1
@@ -38,29 +33,24 @@ fi
 
 echo ""
 echo "Installing LiftCast kiosk"
-echo "  URL:    $DISPLAY_URL"
-echo "  User:   $USER"
+echo "  URL:  $DISPLAY_URL"
+echo "  User: $USER"
+echo ""
+echo "NOTE: This URL is gated by Cloudflare Access. On first boot you'll"
+echo "      need a keyboard attached to sign in with GitHub. After that,"
+echo "      the Access cookie persists for ~24h and auto-renews."
 echo ""
 
 # ----------------------------------------------------------------------------
-# 2. Install packages
+# Packages
 # ----------------------------------------------------------------------------
-echo "[1/5] Installing packages (chromium, unclutter, xdotool)..."
+echo "[1/5] Installing packages..."
 sudo apt-get update -qq
-sudo apt-get install -y \
-  chromium-browser \
-  unclutter \
-  xdotool \
-  curl \
-  >/dev/null 2>&1 || \
-sudo apt-get install -y \
-  chromium \
-  unclutter \
-  xdotool \
-  curl
+sudo apt-get install -y chromium-browser unclutter xdotool curl >/dev/null 2>&1 || \
+sudo apt-get install -y chromium unclutter xdotool curl
 
 # ----------------------------------------------------------------------------
-# 3. Disable screensaver, screen blanking, and DPMS
+# Disable screen blanking
 # ----------------------------------------------------------------------------
 echo "[2/5] Disabling screen blanking..."
 xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/blank-on-ac -s 0 2>/dev/null || true
@@ -74,7 +64,7 @@ gsettings set org.gnome.desktop.screensaver lock-enabled false 2>/dev/null || tr
 gsettings set org.gnome.desktop.session idle-delay 0 2>/dev/null || true
 
 # ----------------------------------------------------------------------------
-# 4. Pick the chromium binary
+# Chromium binary
 # ----------------------------------------------------------------------------
 CHROMIUM_BIN=""
 for bin in chromium chromium-browser google-chrome; do
@@ -83,16 +73,14 @@ for bin in chromium chromium-browser google-chrome; do
     break
   fi
 done
-
 if [[ -z "$CHROMIUM_BIN" ]]; then
   echo "ERROR: Could not find chromium on PATH."
   exit 1
 fi
-
 echo "[3/5] Using browser: $CHROMIUM_BIN"
 
 # ----------------------------------------------------------------------------
-# 5. Launcher script
+# Launcher
 # ----------------------------------------------------------------------------
 echo "[4/5] Installing launcher at ~/.local/bin/liftcast-kiosk..."
 mkdir -p "$HOME/.local/bin"
@@ -109,7 +97,11 @@ unclutter -idle 1 -root &
 
 # Wait for network (max 30s) so the initial load succeeds
 for i in {1..30}; do
-  if curl -fsS --max-time 2 -o /dev/null "\$URL"; then
+  if curl -fsS --max-time 2 -o /dev/null "\$URL" 2>/dev/null; then
+    break
+  fi
+  # Even if CF Access returns 302 we consider network up
+  if curl -fsS --max-time 2 -o /dev/null -I "\$URL" 2>/dev/null; then
     break
   fi
   sleep 1
@@ -131,7 +123,7 @@ EOF
 chmod +x "$HOME/.local/bin/liftcast-kiosk"
 
 # ----------------------------------------------------------------------------
-# 6. Autostart entry
+# Autostart
 # ----------------------------------------------------------------------------
 echo "[5/5] Installing autostart entry..."
 mkdir -p "$HOME/.config/autostart"
@@ -150,13 +142,20 @@ echo ""
 echo "Done."
 echo ""
 echo "Next steps:"
-echo "  1. (Recommended) Enable auto-login in XFCE:"
-echo "       Settings -> LightDM GTK+ Greeter settings, or edit"
+echo "  1. Plug in a keyboard if not already - first run needs it for CF Access sign-in"
+echo "  2. (Recommended) Enable auto-login:"
+echo "       Settings -> LightDM GTK+ Greeter, or edit"
 echo "       /etc/lightdm/lightdm.conf and set autologin-user=$USER"
-echo "  2. Reboot. The machine should come up straight into LiftCast."
+echo "  3. Reboot. On first boot you'll see the Cloudflare Access page -"
+echo "     sign in with GitHub. The cookie persists for ~24h and auto-renews."
+echo "  4. After that, the kiosk silently boots into LiftCast."
+echo ""
+echo "To switch which user's session this display mirrors:"
+echo "  Edit the URL= line in ~/.local/bin/liftcast-kiosk"
+echo "  Change ?user=tanner to ?user=<other_slug>, then relaunch"
 echo ""
 echo "To exit kiosk without a keyboard attached:"
 echo "  Ctrl+Alt+F2 -> log in -> pkill chromium"
 echo ""
-echo "To run it manually without rebooting:"
+echo "To run manually without rebooting:"
 echo "  ~/.local/bin/liftcast-kiosk"

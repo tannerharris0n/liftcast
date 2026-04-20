@@ -1,17 +1,20 @@
 var express = require('express');
 var path = require('path');
+var cookieParser = require('cookie-parser');
 var Anthropic = require('@anthropic-ai/sdk').default || require('@anthropic-ai/sdk');
-var SupabaseClient = require('@supabase/supabase-js');
 var pkg = require('./package.json');
+var cfAccess = require('./cf-access.cjs');
+var supaAdmin = require('./supabase-admin.cjs');
 
 var app = express();
 var PORT = process.env.PORT || 8080;
 var MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-6';
 
 app.use(express.json({ limit: '1mb' }));
+app.use(cookieParser());
 
 // ---------------------------------------------------------------------------
-// health
+// Health check - no auth required so Railway and uptime pings work
 // ---------------------------------------------------------------------------
 app.get('/api/health', function (req, res) {
   res.json({
@@ -20,54 +23,88 @@ app.get('/api/health', function (req, res) {
     name: pkg.name,
     model: MODEL,
     uptime: process.uptime(),
-    anthropic_configured: Boolean(process.env.ANTHROPIC_API_KEY)
+    anthropic_configured: Boolean(process.env.ANTHROPIC_API_KEY),
+    cf_access_configured: Boolean(process.env.CF_ACCESS_TEAM_DOMAIN && process.env.CF_ACCESS_AUD),
+    supabase_admin_configured: supaAdmin.isConfigured(),
+    dev_bypass: Boolean(process.env.CF_ACCESS_DEV_BYPASS_EMAIL)
   });
 });
 
 // ---------------------------------------------------------------------------
-// JWT verification middleware
-// Verifies the Supabase access token in Authorization: Bearer <token>
-// and attaches req.user = { id, email }.
+// GET /api/me
+// The client calls this on load. We validate the CF Access JWT, ensure
+// a Supabase user exists for that email, mint a fresh session, return
+// tokens the client feeds into supabase-js via setSession().
 // ---------------------------------------------------------------------------
-function createSupabaseForVerification() {
-  var url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-  var anon = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
-  if (!url || !anon) return null;
-  return SupabaseClient.createClient(url, anon, {
-    auth: { persistSession: false, autoRefreshToken: false }
-  });
-}
-
-var verifier = createSupabaseForVerification();
-
-async function requireUser(req, res, next) {
+app.get('/api/me', cfAccess.requireCfAccess, async function (req, res) {
   try {
-    if (!verifier) {
-      return res.status(500).json({ error: 'server_misconfigured', message: 'Supabase env vars missing on server' });
+    if (!supaAdmin.isConfigured()) {
+      return res.status(500).json({
+        error: 'supabase_admin_not_configured',
+        message: 'Set SUPABASE_SERVICE_ROLE_KEY (and VITE_SUPABASE_* vars) on the server'
+      });
     }
-    var auth = req.headers.authorization || '';
-    var token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
-    if (!token) {
-      return res.status(401).json({ error: 'missing_token' });
-    }
-    var result = await verifier.auth.getUser(token);
-    if (result.error || !result.data || !result.data.user) {
-      return res.status(401).json({ error: 'invalid_token' });
-    }
-    req.user = { id: result.data.user.id, email: result.data.user.email };
-    next();
+
+    var email = req.cfAccess.email;
+    var user = await supaAdmin.ensureUser(email);
+
+    // Fire-and-forget profile upsert (doesn't block response)
+    supaAdmin.upsertProfileIdentity(user.id, email).catch(function (err) {
+      console.warn('[me] profile upsert failed', err.message);
+    });
+
+    var tokens = await supaAdmin.issueSessionTokens(email);
+
+    res.json({
+      user_id: user.id,
+      email: email,
+      supabase: {
+        access_token: tokens.access_token,
+        refresh_token: tokens.refresh_token,
+        expires_in: tokens.expires_in,
+        expires_at: tokens.expires_at
+      },
+      app: {
+        name: 'LiftCast',
+        version: pkg.version
+      }
+    });
   } catch (err) {
-    console.error('[auth] verification failed', err);
-    res.status(500).json({ error: 'auth_error' });
+    console.error('[me] error', err);
+    res.status(500).json({
+      error: 'me_error',
+      message: err.message || 'Failed to establish session'
+    });
   }
+});
+
+// ---------------------------------------------------------------------------
+// Auth middleware for AI endpoints.
+// v1.4: now requires CF Access + extracts Supabase user by email.
+// ---------------------------------------------------------------------------
+async function requireUser(req, res, next) {
+  cfAccess.requireCfAccess(req, res, async function cfNext() {
+    try {
+      if (!supaAdmin.isConfigured()) {
+        return res.status(500).json({
+          error: 'server_misconfigured',
+          message: 'Supabase admin not configured'
+        });
+      }
+      var email = req.cfAccess.email;
+      var user = await supaAdmin.ensureUser(email);
+      req.user = { id: user.id, email: email };
+      next();
+    } catch (err) {
+      console.error('[auth] user lookup failed', err);
+      res.status(500).json({ error: 'auth_error', message: err.message });
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------
 // POST /api/ai/generate-plan
-// Generates a structured workout plan using Claude. The client sends the
-// user's profile and the filtered exercise list; the server calls Anthropic
-// and returns the structured JSON. The CLIENT writes to Supabase using its
-// own auth session, so RLS works as expected.
+// Same as v1.1 - generates a structured workout plan via Claude tool_use.
 // ---------------------------------------------------------------------------
 app.post('/api/ai/generate-plan', requireUser, async function (req, res) {
   try {
@@ -176,7 +213,7 @@ app.post('/api/ai/generate-plan', requireUser, async function (req, res) {
     });
 
     if (!toolUse) {
-      console.error('[ai] no tool_use block in response', JSON.stringify(response, null, 2));
+      console.error('[ai] no tool_use block in response');
       return res.status(502).json({ error: 'ai_parse_failed', message: 'Model did not return a tool_use block' });
     }
 
@@ -190,10 +227,6 @@ app.post('/api/ai/generate-plan', requireUser, async function (req, res) {
       });
     });
 
-    if (invalidIds.length > 0) {
-      console.warn('[ai] plan references unknown exercise ids:', invalidIds);
-    }
-
     res.json({
       plan: plan,
       invalid_exercise_ids: invalidIds,
@@ -202,19 +235,14 @@ app.post('/api/ai/generate-plan', requireUser, async function (req, res) {
     });
   } catch (err) {
     console.error('[ai] generate-plan error', err);
-    res.status(500).json({
-      error: 'ai_error',
-      message: err.message || 'Plan generation failed'
-    });
+    res.status(500).json({ error: 'ai_error', message: err.message || 'Plan generation failed' });
   }
 });
 
 // ---------------------------------------------------------------------------
 // POST /api/ai/adapt-plan
 // Reviews performance from a completed window and proposes adjustments to
-// UPCOMING workouts. Client sends the plan, upcoming workouts, a performance
-// report, and the filtered exercise catalog. Server returns validated
-// adjustments which the client previews and optionally applies.
+// UPCOMING workouts. (Unchanged from v1.2 except the auth middleware.)
 // ---------------------------------------------------------------------------
 app.post('/api/ai/adapt-plan', requireUser, async function (req, res) {
   try {
@@ -309,22 +337,18 @@ app.post('/api/ai/adapt-plan', requireUser, async function (req, res) {
         type: 'object',
         required: ['summary', 'adjustments'],
         properties: {
-          summary: {
-            type: 'string',
-            description: 'One to three sentences describing the overall theme of the adjustments.'
-          },
+          summary: { type: 'string' },
           adjustments: {
             type: 'array',
             items: {
               type: 'object',
               required: ['workout_id', 'exercise_id', 'action', 'reason'],
               properties: {
-                workout_id: { type: 'string', description: 'Must exactly match an upcoming workout id' },
-                exercise_id: { type: 'string', description: 'The exercise in that workout being adjusted' },
+                workout_id: { type: 'string' },
+                exercise_id: { type: 'string' },
                 action: {
                   type: 'string',
-                  enum: ['update_prescription', 'swap_exercise', 'remove'],
-                  description: 'update_prescription changes sets/reps/rest; swap_exercise replaces the exercise; remove takes it out'
+                  enum: ['update_prescription', 'swap_exercise', 'remove']
                 },
                 new_prescription: {
                   type: 'object',
@@ -335,8 +359,8 @@ app.post('/api/ai/adapt-plan', requireUser, async function (req, res) {
                     notes: { type: 'string' }
                   }
                 },
-                swap_to_exercise_id: { type: 'string', description: 'Required if action is swap_exercise' },
-                reason: { type: 'string', description: 'Short reason the user will see in the preview' }
+                swap_to_exercise_id: { type: 'string' },
+                reason: { type: 'string' }
               }
             }
           }
@@ -359,7 +383,6 @@ app.post('/api/ai/adapt-plan', requireUser, async function (req, res) {
       return res.status(502).json({ error: 'ai_parse_failed', message: 'Model did not return a tool_use block' });
     }
 
-    // Validate references and annotate with "before" state for diff display.
     var upcomingById = {};
     upcoming.forEach(function (w) { upcomingById[w.id] = w; });
     var catalogIds = {};
@@ -399,18 +422,21 @@ app.post('/api/ai/adapt-plan', requireUser, async function (req, res) {
   }
 });
 
-// expose safe public config to the SPA (unchanged from v1.0)
+// ---------------------------------------------------------------------------
+// Public config endpoint (client still needs the Supabase URL + anon key
+// to construct its supabase-js client; those are safe to expose).
+// ---------------------------------------------------------------------------
 app.get('/api/config', function (req, res) {
   res.json({
-    supabaseUrl: process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '',
-    supabaseAnonKey: process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '',
+    supabaseUrl: process.env.VITE_SUPABASE_URL || '',
+    supabaseAnonKey: process.env.VITE_SUPABASE_ANON_KEY || '',
     appName: 'LiftCast',
     version: pkg.version
   });
 });
 
 // ---------------------------------------------------------------------------
-// static frontend
+// Static frontend
 // ---------------------------------------------------------------------------
 var DIST_DIR = path.join(__dirname, 'dist');
 app.use(express.static(DIST_DIR, {
@@ -429,4 +455,9 @@ app.get(/^\/(?!api\/).*/, function (req, res) {
 app.listen(PORT, function () {
   console.log('LiftCast v' + pkg.version + ' listening on port ' + PORT);
   console.log('Anthropic: ' + (process.env.ANTHROPIC_API_KEY ? 'configured (' + MODEL + ')' : 'NOT configured'));
+  console.log('CF Access: ' + (process.env.CF_ACCESS_TEAM_DOMAIN && process.env.CF_ACCESS_AUD ? 'configured' : 'NOT configured'));
+  if (process.env.CF_ACCESS_DEV_BYPASS_EMAIL) {
+    console.log('!! DEV BYPASS ACTIVE: simulating user ' + process.env.CF_ACCESS_DEV_BYPASS_EMAIL);
+  }
+  console.log('Supabase admin: ' + (supaAdmin.isConfigured() ? 'configured' : 'NOT configured'));
 });

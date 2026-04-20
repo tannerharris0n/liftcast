@@ -30,7 +30,7 @@ function NavCard({ to, title, subtitle, color = 'accent', icon }) {
 }
 
 export default function Home() {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const [plan, setPlan] = useState(null);
   const [workouts, setWorkouts] = useState([]);
   const [planSessions, setPlanSessions] = useState([]);
@@ -74,11 +74,11 @@ export default function Home() {
   const completedPlanWorkoutIds = new Set(
     planSessions.filter((s) => s.completed_at).map((s) => s.workout_id).filter(Boolean)
   );
-  const nextWorkout = (() => {
-    if (!plan || workouts.length === 0) return null;
-    // Prefer the first workout that hasn't been completed yet in this plan
-    return workouts.find((w) => !completedPlanWorkoutIds.has(w.id)) || workouts[0];
-  })();
+  const firstUncompleted = plan && workouts.length > 0
+    ? workouts.find((w) => !completedPlanWorkoutIds.has(w.id))
+    : null;
+  const nextWorkout = firstUncompleted || (workouts.length > 0 ? workouts[0] : null);
+  const planIsDone = plan && workouts.length > 0 && !firstUncompleted;
   const lastCompleteWeek = plan ? mostRecentCompletedWeek(workouts, planSessions) : null;
   const hasUpcoming = plan ? workouts.some((w) => !completedPlanWorkoutIds.has(w.id)) : false;
   const showAdaptPrompt = plan && lastCompleteWeek != null && hasUpcoming;
@@ -93,7 +93,7 @@ export default function Home() {
           </div>
           <div className="flex items-center gap-4 text-sm">
             <span className="text-text-muted hidden sm:inline">{user?.email}</span>
-            <button onClick={signOut} className="text-text-muted hover:text-text">Sign out</button>
+            <a href="/cdn-cgi/access/logout" className="text-text-muted hover:text-text">Sign out</a>
           </div>
         </header>
 
@@ -129,8 +129,10 @@ export default function Home() {
               </Link>
             )}
             {nextWorkout ? (
-          <div className="card p-6 mb-4 border-accent/40">
-            <div className="text-xs uppercase tracking-wider text-accent mb-2">Next workout</div>
+          <div className={`card p-6 mb-4 ${planIsDone ? 'border-ok/40' : 'border-accent/40'}`}>
+            <div className={`text-xs uppercase tracking-wider mb-2 ${planIsDone ? 'text-ok' : 'text-accent'}`}>
+              {planIsDone ? 'Plan complete · start over or generate a new one' : 'Next workout'}
+            </div>
             <div className="flex items-start justify-between gap-4 mb-4">
               <div>
                 <h2 className="text-2xl font-bold mb-1">{nextWorkout.name}</h2>
@@ -143,8 +145,13 @@ export default function Home() {
               </div>
             </div>
             <Link to={'/workout/' + nextWorkout.id} className="btn-primary w-full">
-              Start workout
+              {planIsDone ? 'Redo ' + nextWorkout.name : 'Start workout'}
             </Link>
+            {planIsDone && (
+              <Link to="/plans" className="btn-secondary w-full mt-2">
+                Generate a new plan
+              </Link>
+            )}
           </div>
         ) : (
           <div className="card p-6 mb-4">

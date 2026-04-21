@@ -35,6 +35,13 @@ export async function adaptPlan(params) {
   });
 }
 
+export async function editPlan(params) {
+  return authedFetch('/api/ai/edit-plan', {
+    method: 'POST',
+    body: JSON.stringify(params)
+  });
+}
+
 export async function apiHealth() {
   const res = await fetch('/api/health');
   return res.json();

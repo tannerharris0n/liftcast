@@ -1,0 +1,37 @@
+-- Migration 006: suggested starting weights on plan exercises
+--
+-- Adds an optional `suggested_weight_kg` field to each exercise entry in
+-- the `workouts.exercises` JSONB array. The AI plan generator proposes
+-- starting weights based on the user's strength baseline (experience,
+-- dumbbell_max, self-rated upper/lower/core strength). The Workout
+-- controller uses this to prefill the weight input on the first attempt,
+-- when no logged history exists for that exercise yet.
+--
+-- Once the user has logged sets for an exercise, the controller prefers
+-- their last-session weight over the suggestion. So this affects first-time
+-- sets only.
+--
+-- Because exercises are stored inside a JSONB column, no ALTER TABLE is
+-- required. This migration exists for documentation and adds an index to
+-- speed up lookups of workouts that have suggestions (for future
+-- analytics).
+--
+-- Schema for each exercise entry going forward:
+-- {
+--   "exercise_id": "db-id",
+--   "order": 1,
+--   "sets": 3,
+--   "reps": "8-12",
+--   "rest_sec": 90,
+--   "notes": "optional coaching cue",
+--   "suggested_weight_kg": 22.5   -- NEW in v1.5, optional
+-- }
+--
+-- Existing workouts without this field continue to work; the controller
+-- falls back to history-based prefill or empty input.
+
+-- Expression index for workouts that have any exercise with a suggested
+-- weight. Useful for "how many plans ship with AI-proposed weights?"
+-- analytics later. Safe to rerun.
+CREATE INDEX IF NOT EXISTS idx_workouts_has_suggestions
+  ON public.workouts ((exercises::text LIKE '%suggested_weight_kg%'));

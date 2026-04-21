@@ -110,7 +110,9 @@ export default function Workout() {
     setRepInput('');
   }, [workout?.currentExerciseIdx, workout?.currentSetNumber]);
 
-  // Look up last-time performance whenever we move to a new exercise
+  // Look up last-time performance whenever we move to a new exercise.
+  // Prefill priority: (1) previous session weight if any, (2) AI-suggested
+  // starting weight on the plan entry, (3) empty.
   useEffect(() => {
     if (!user || !currentEx) { setLastPerf(null); return; }
     let cancelled = false;
@@ -119,15 +121,25 @@ export default function Workout() {
       .then((perf) => {
         if (cancelled) return;
         setLastPerf(perf);
-        // Pre-fill weight with the last heaviest working weight if input is empty
-        if (perf && perf.sets.length > 0 && weightInput === '') {
+        if (weightInput !== '') return; // user has already typed something, don't stomp
+        // Priority 1: heaviest weight from last session
+        if (perf && perf.sets.length > 0) {
           const maxWeightKg = Math.max(...perf.sets.map((s) => Number(s.weightKg) || 0));
           if (maxWeightKg > 0) {
             const displayVal = kgToDisplay(maxWeightKg, unit);
-            // Round to sensible increment: 0 decimals for lb, 1 for kg
             const rounded = unit === 'lb' ? Math.round(displayVal) : Math.round(displayVal * 2) / 2;
             setWeightInput(String(rounded));
+            return;
           }
+        }
+        // Priority 2: AI-suggested starting weight from the plan (first-time only)
+        const suggestedKg = currentEx && currentEx.suggested_weight_kg != null
+          ? Number(currentEx.suggested_weight_kg)
+          : null;
+        if (suggestedKg && suggestedKg > 0) {
+          const displayVal = kgToDisplay(suggestedKg, unit);
+          const rounded = unit === 'lb' ? Math.round(displayVal) : Math.round(displayVal * 2) / 2;
+          setWeightInput(String(rounded));
         }
       })
       .finally(() => { if (!cancelled) setLastPerfLoading(false); });

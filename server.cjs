@@ -174,9 +174,17 @@ app.post('/api/ai/generate-plan', requireUser, async function (req, res) {
       exerciseSummary + '\n\n' +
       'Design a ' + weeks + '-week plan with ' + sessionsPerWeek + ' distinct workouts per week. ' +
       'Balance muscle groups across the week, leading with compound movements. ' +
-      'Include progressive overload across weeks - typically more reps or added sets (not weight, since we don\'t know the user\'s exact numbers). ' +
+      'Include progressive overload across weeks. Do NOT bake progression into suggested_weight_kg itself — keep the suggested weight the same across weeks so the user can ramp by reps/sets or override as they go. Instead, progress by adding reps or sets across weeks. ' +
       'Each workout should fit in the target session length assuming ~2 minutes per set including rest. ' +
       'For rep ranges, use strings like "8-10" or "12-15". Rest in seconds (60-180). ' +
+      'STARTING WEIGHTS: if the baseline includes dumbbell_max and self-rated strength, propose a suggested_weight_kg for each weighted exercise. Follow these rules:\n' +
+      '  * Omit suggested_weight_kg entirely for bodyweight, band-only, or time-based exercises.\n' +
+      '  * For dumbbell exercises, propose a weight in kg that is realistic given the user\'s dumbbell_max and strength rating. Never exceed their dumbbell_max.\n' +
+      '  * Compound lifts with two dumbbells (bench, row, goblet squat): start around 50-65% of their dumbbell_max for intermediate, 35-50% for beginner/weak, 65-80% for strong/advanced.\n' +
+      '  * Isolation / accessory lifts (curls, lateral raises, etc.): start meaningfully lighter — typically 25-40% of dumbbell_max.\n' +
+      '  * Round to realistic increments: kg should be a multiple of 2.5 (i.e. 5, 7.5, 10, 12.5, 15, 17.5, 20, 22.5...).\n' +
+      '  * Be conservative on novice/returning users. It is far better to suggest a weight that feels too easy for one session than to injure someone on day one.\n' +
+      '  * If baseline is not provided, omit all suggested_weight_kg values.\n' +
       'Call the create_workout_plan tool with your plan.';
 
     var client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
@@ -210,7 +218,11 @@ app.post('/api/ai/generate-plan', requireUser, async function (req, res) {
                       sets: { type: 'integer', minimum: 1, maximum: 6 },
                       reps: { type: 'string', description: 'Rep range like "8-10" or time like "30s"' },
                       rest_sec: { type: 'integer', minimum: 30, maximum: 240 },
-                      notes: { type: 'string' }
+                      notes: { type: 'string' },
+                      suggested_weight_kg: {
+                        type: 'number',
+                        description: 'Optional starting weight in kilograms for this exercise. Based on user baseline. Omit for bodyweight or band exercises, or when uncertain.'
+                      }
                     }
                   }
                 }
@@ -466,6 +478,220 @@ app.post('/api/ai/adapt-plan', requireUser, async function (req, res) {
   } catch (err) {
     console.error('[ai] adapt-plan error', err);
     res.status(500).json({ error: 'ai_error', message: err.message || 'Adaptation failed' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/ai/edit-plan   (v1.5)
+// Conversational plan editor. User describes what they want changed in free
+// text; AI returns a revised plan. Unlike adapt-plan which nudges upcoming
+// workouts from performance data, this is direct user intent — "swap
+// bulgarian split squats for reverse lunges in week 3", "cut volume 20%",
+// "I injured my shoulder, replace anything overhead".
+// ---------------------------------------------------------------------------
+app.post('/api/ai/edit-plan', requireUser, async function (req, res) {
+  try {
+    if (!process.env.ANTHROPIC_API_KEY) {
+      return res.status(503).json({
+        error: 'anthropic_not_configured',
+        message: 'ANTHROPIC_API_KEY is not set on the server'
+      });
+    }
+
+    var body = req.body || {};
+    var plan = body.plan || {};
+    var instruction = (body.instruction || '').trim();
+    var catalog = Array.isArray(body.exercise_catalog) ? body.exercise_catalog : [];
+
+    if (!instruction) {
+      return res.status(400).json({
+        error: 'missing_instruction',
+        message: 'Tell us what you want changed'
+      });
+    }
+    if (!plan || !plan.id || !Array.isArray(plan.workouts)) {
+      return res.status(400).json({
+        error: 'missing_plan',
+        message: 'A valid plan payload with workouts is required'
+      });
+    }
+    if (catalog.length < 5) {
+      return res.status(400).json({
+        error: 'missing_catalog',
+        message: 'Need the exercise catalog for swaps'
+      });
+    }
+
+    var goals = plan.goals || {};
+
+    // Compact the current plan down so the model can rewrite it.
+    var planText = (plan.workouts || []).map(function (w) {
+      var header = '  W' + w.week + 'D' + w.day + ' "' + w.name + '" (workout_id=' + w.id + ')';
+      var exLines = (w.exercises || []).map(function (e) {
+        var suggested = (e.suggested_weight_kg != null) ? ' suggested ' + e.suggested_weight_kg + 'kg' : '';
+        return '    - [' + e.exercise_id + '] ' + e.sets + 'x' + e.reps + ' @ ' + (e.rest_sec || 90) + 's' + suggested +
+          (e.notes ? ' (' + e.notes + ')' : '');
+      });
+      return header + '\n' + exLines.join('\n');
+    }).join('\n\n');
+
+    var catalogText = catalog.slice(0, 200).map(function (ex) {
+      return '- ' + ex.id + ' | ' + ex.name +
+        ' | ' + ex.category +
+        ' | muscles:' + (ex.muscle_groups || []).join(',') +
+        ' | equipment:' + (ex.equipment || []).join(',') +
+        (ex.is_compound ? ' | compound' : '');
+    }).join('\n');
+
+    var prompt =
+      'You are an experienced strength coach editing a user\'s workout plan based on their direct request.\n\n' +
+      'USER PROFILE:\n' +
+      '- Weight: ' + (goals.weight_kg || 'unspecified') + ' kg, goal ' + (goals.goal_weight_kg || 'unspecified') + ' kg\n' +
+      '- Primary: ' + (goals.primary || 'fat_loss') + ', secondary: ' + (goals.secondary || 'strength_retention') + '\n\n' +
+      'CURRENT PLAN:\n' + planText + '\n\n' +
+      'AVAILABLE EXERCISES (for swaps - use exact IDs):\n' + catalogText + '\n\n' +
+      'USER REQUEST:\n"' + instruction + '"\n\n' +
+      'Interpret the request, then propose specific changes. Follow these rules:\n' +
+      '- Only change what the user asked about. If they said "week 3", only touch week 3. If they said "swap X for Y", only change X.\n' +
+      '- If the user asks to change weights, adjust suggested_weight_kg on the affected exercises. Round kg to multiples of 2.5.\n' +
+      '- If the user describes an injury or limitation, remove or swap any exercise that would aggravate it across the WHOLE plan, not just one week.\n' +
+      '- If the user asks for "less volume", "easier", or "lighter": reduce sets, reps, or weights but preserve overall shape.\n' +
+      '- If the user asks for "more volume", "harder", or "heavier": increase sets or weights but stay realistic.\n' +
+      '- If the request is ambiguous or would require you to guess heavily, explain what you assumed in summary.\n' +
+      '- Do not rewrite the whole plan. Propose targeted edits.\n' +
+      'Call the propose_edits tool with your changes. Each edit must reference a real workout_id and (for exercise-level edits) a real exercise_id in that workout.';
+
+    var client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+
+    var editTool = {
+      name: 'propose_edits',
+      description: 'Submit targeted edits to the user\'s plan',
+      input_schema: {
+        type: 'object',
+        required: ['summary', 'edits'],
+        properties: {
+          summary: {
+            type: 'string',
+            description: 'Plain-English summary of what you changed and why. 1-3 sentences. Also mention anything you chose to leave alone if unclear.'
+          },
+          edits: {
+            type: 'array',
+            items: {
+              type: 'object',
+              required: ['workout_id', 'action'],
+              properties: {
+                workout_id: { type: 'string' },
+                exercise_id: {
+                  type: 'string',
+                  description: 'Required for update_exercise, swap_exercise, remove_exercise. Omit for add_exercise.'
+                },
+                action: {
+                  type: 'string',
+                  enum: ['update_exercise', 'swap_exercise', 'remove_exercise', 'add_exercise']
+                },
+                new_prescription: {
+                  type: 'object',
+                  description: 'For update_exercise or add_exercise. Provide the final state you want.',
+                  properties: {
+                    sets: { type: 'integer', minimum: 1, maximum: 6 },
+                    reps: { type: 'string' },
+                    rest_sec: { type: 'integer', minimum: 30, maximum: 240 },
+                    notes: { type: 'string' },
+                    suggested_weight_kg: { type: 'number' }
+                  }
+                },
+                swap_to_exercise_id: {
+                  type: 'string',
+                  description: 'For swap_exercise only. Must be a valid ID from the catalog.'
+                },
+                new_exercise: {
+                  type: 'object',
+                  description: 'For add_exercise only. Must reference a valid exercise_id from catalog.',
+                  properties: {
+                    exercise_id: { type: 'string' },
+                    sets: { type: 'integer', minimum: 1, maximum: 6 },
+                    reps: { type: 'string' },
+                    rest_sec: { type: 'integer', minimum: 30, maximum: 240 },
+                    notes: { type: 'string' },
+                    suggested_weight_kg: { type: 'number' }
+                  }
+                },
+                reason: { type: 'string' }
+              }
+            }
+          }
+        }
+      }
+    };
+
+    var response = await client.messages.create({
+      model: MODEL,
+      max_tokens: 16000,
+      tools: [editTool],
+      tool_choice: { type: 'tool', name: 'propose_edits' },
+      messages: [{ role: 'user', content: prompt }]
+    });
+
+    var toolUse = (response.content || []).find(function (c) { return c.type === 'tool_use'; });
+    if (!toolUse || !toolUse.input) {
+      return res.status(502).json({
+        error: 'ai_empty_response',
+        message: 'AI did not return any edits',
+        stop_reason: response.stop_reason
+      });
+    }
+
+    // Validate: every edit references a real workout_id, and exercise-level
+    // edits reference a real exercise_id within that workout. Drop invalid.
+    var edits = Array.isArray(toolUse.input.edits) ? toolUse.input.edits : [];
+    var validated = [];
+    var dropped = [];
+    var catalogIds = new Set(catalog.map(function (c) { return c.id; }));
+
+    edits.forEach(function (edit) {
+      var w = (plan.workouts || []).find(function (x) { return x.id === edit.workout_id; });
+      if (!w) {
+        dropped.push({ edit: edit, reason: 'workout_id not in plan' });
+        return;
+      }
+      if (edit.action === 'swap_exercise' && !catalogIds.has(edit.swap_to_exercise_id)) {
+        dropped.push({ edit: edit, reason: 'swap_to_exercise_id not in catalog' });
+        return;
+      }
+      if (edit.action === 'add_exercise') {
+        if (!edit.new_exercise || !catalogIds.has(edit.new_exercise.exercise_id)) {
+          dropped.push({ edit: edit, reason: 'new_exercise.exercise_id not in catalog' });
+          return;
+        }
+      } else if (edit.action !== 'add_exercise') {
+        // update/swap/remove all need a real exercise_id on the workout
+        var ex = (w.exercises || []).find(function (e) { return e.exercise_id === edit.exercise_id; });
+        if (!ex) {
+          dropped.push({ edit: edit, reason: 'exercise_id not in workout' });
+          return;
+        }
+        edit.before = {
+          sets: ex.sets,
+          reps: ex.reps,
+          rest_sec: ex.rest_sec,
+          notes: ex.notes || '',
+          suggested_weight_kg: ex.suggested_weight_kg || null
+        };
+      }
+      edit.workout_label = 'W' + w.week + 'D' + w.day + ' ' + w.name;
+      validated.push(edit);
+    });
+
+    res.json({
+      summary: toolUse.input.summary,
+      edits: validated,
+      dropped: dropped,
+      model: MODEL,
+      usage: response.usage
+    });
+  } catch (err) {
+    console.error('[ai] edit-plan error', err);
+    res.status(500).json({ error: 'ai_error', message: err.message || 'Edit failed' });
   }
 });
 

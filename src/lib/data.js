@@ -377,3 +377,112 @@ export async function applyAdjustments(changes) {
 
   return applied;
 }
+
+/**
+ * Apply AI-proposed edits from the conversational editor (/api/ai/edit-plan).
+ * Handles: update_exercise, swap_exercise, remove_exercise, add_exercise.
+ * Also supports editing suggested_weight_kg on update/add.
+ *
+ * Unlike applyAdjustments, this also accepts manual edits passed through
+ * with the same shape. The manual editor in PlanDetail uses this same path.
+ */
+export async function applyEdits(edits) {
+  const byWorkout = {};
+  for (const e of edits) {
+    if (!e.workout_id) continue;
+    byWorkout[e.workout_id] = byWorkout[e.workout_id] || [];
+    byWorkout[e.workout_id].push(e);
+  }
+
+  const applied = [];
+  const workoutIds = Object.keys(byWorkout);
+  if (workoutIds.length === 0) return applied;
+
+  const { data: workouts, error: fetchErr } = await supabase
+    .from('workouts')
+    .select('id, exercises')
+    .in('id', workoutIds);
+  if (fetchErr) throw fetchErr;
+
+  for (const w of workouts) {
+    const editsForWorkout = byWorkout[w.id] || [];
+    let exercises = Array.isArray(w.exercises) ? [...w.exercises] : [];
+
+    for (const edit of editsForWorkout) {
+      if (edit.action === 'add_exercise' && edit.new_exercise) {
+        const ne = edit.new_exercise;
+        const newEntry = {
+          exercise_id: ne.exercise_id,
+          sets: ne.sets ?? 3,
+          reps: ne.reps ?? '10',
+          rest_sec: ne.rest_sec ?? 90,
+          order: exercises.length + 1
+        };
+        if (ne.notes) newEntry.notes = ne.notes;
+        if (ne.suggested_weight_kg != null) newEntry.suggested_weight_kg = ne.suggested_weight_kg;
+        exercises.push(newEntry);
+        applied.push(edit);
+        continue;
+      }
+
+      // Remaining actions reference a specific exercise_id in this workout
+      const idx = exercises.findIndex((e) => e.exercise_id === edit.exercise_id);
+      if (idx < 0) {
+        console.warn('[edit] exercise not found in workout', edit);
+        continue;
+      }
+
+      if (edit.action === 'remove_exercise') {
+        exercises.splice(idx, 1);
+      } else if (edit.action === 'swap_exercise' && edit.swap_to_exercise_id) {
+        // Preserve everything except the exercise_id and (optionally) the suggested weight
+        // since a swapped movement may have a different appropriate weight
+        exercises[idx] = {
+          ...exercises[idx],
+          exercise_id: edit.swap_to_exercise_id
+        };
+        if (edit.new_prescription) {
+          const np = edit.new_prescription;
+          if (np.sets != null) exercises[idx].sets = np.sets;
+          if (np.reps != null) exercises[idx].reps = np.reps;
+          if (np.rest_sec != null) exercises[idx].rest_sec = np.rest_sec;
+          if (np.notes != null) exercises[idx].notes = np.notes;
+          if (np.suggested_weight_kg != null) exercises[idx].suggested_weight_kg = np.suggested_weight_kg;
+        } else {
+          // Drop old suggested weight since it no longer applies to the new exercise
+          delete exercises[idx].suggested_weight_kg;
+        }
+      } else if (edit.action === 'update_exercise' && edit.new_prescription) {
+        const np = edit.new_prescription;
+        const current = exercises[idx];
+        exercises[idx] = {
+          ...current,
+          sets: np.sets ?? current.sets,
+          reps: np.reps ?? current.reps,
+          rest_sec: np.rest_sec ?? current.rest_sec,
+          notes: np.notes ?? current.notes
+        };
+        // suggested_weight_kg is explicitly handled because we want to allow
+        // clearing it (null explicitly means "remove the suggestion")
+        if (Object.prototype.hasOwnProperty.call(np, 'suggested_weight_kg')) {
+          if (np.suggested_weight_kg == null) {
+            delete exercises[idx].suggested_weight_kg;
+          } else {
+            exercises[idx].suggested_weight_kg = np.suggested_weight_kg;
+          }
+        }
+      }
+      applied.push(edit);
+    }
+
+    const { error: updErr } = await supabase
+      .from('workouts')
+      .update({ exercises })
+      .eq('id', w.id);
+    if (updErr) {
+      console.error('[edit] failed to update workout', w.id, updErr);
+    }
+  }
+
+  return applied;
+}

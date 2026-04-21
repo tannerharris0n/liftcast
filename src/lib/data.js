@@ -89,6 +89,15 @@ export async function setActivePlan(userId, planId) {
 
 /** Save a generated plan + its workouts atomically-ish (best-effort). */
 export async function savePlan(userId, planData, workoutsData) {
+  // Refuse to save a plan with zero workouts. This used to be possible when
+  // the AI response was truncated mid-generation; now we fail loudly instead
+  // of committing an orphan plan row.
+  if (!Array.isArray(workoutsData) || workoutsData.length === 0) {
+    const err = new Error('Cannot save plan: no workouts were generated. Try a smaller plan (fewer weeks or sessions per week) or try again.');
+    err.code = 'empty_plan';
+    throw err;
+  }
+
   // Insert plan
   const { data: plan, error: planErr } = await supabase
     .from('plans')
@@ -129,7 +138,12 @@ export async function savePlan(userId, planData, workoutsData) {
     .from('workouts')
     .insert(workoutRows)
     .select();
-  if (wErr) throw wErr;
+  if (wErr) {
+    // Clean up the orphan plan row so the user can retry without a ghost plan
+    // lingering. Best-effort; if delete fails we surface the original error.
+    await supabase.from('plans').delete().eq('id', plan.id);
+    throw wErr;
+  }
 
   return { plan, workouts };
 }

@@ -202,7 +202,7 @@ app.post('/api/ai/generate-plan', requireUser, async function (req, res) {
 
     var response = await client.messages.create({
       model: MODEL,
-      max_tokens: 8000,
+      max_tokens: 32000,
       tools: [planTool],
       tool_choice: { type: 'tool', name: 'create_workout_plan' },
       messages: [{ role: 'user', content: prompt }]
@@ -218,6 +218,30 @@ app.post('/api/ai/generate-plan', requireUser, async function (req, res) {
     }
 
     var plan = toolUse.input;
+
+    // Detect truncated responses. If the AI hit max_tokens mid-generation,
+    // the tool_use input is parsed up to the last complete field. For a
+    // large plan with many workouts, that commonly drops the workouts array
+    // entirely. Fail loud rather than saving an empty plan.
+    var workoutCount = Array.isArray(plan.workouts) ? plan.workouts.length : 0;
+    var stopReason = response.stop_reason || '';
+    if (workoutCount === 0) {
+      console.error('[ai] plan returned with zero workouts; stop_reason=' + stopReason +
+        ' output_tokens=' + (response.usage && response.usage.output_tokens));
+      return res.status(502).json({
+        error: 'ai_empty_plan',
+        message: 'The AI response completed but contained no workouts. ' +
+          (stopReason === 'max_tokens'
+            ? 'The plan was too large for the token budget. Try fewer weeks or sessions per week.'
+            : 'Try again, or reduce plan size (weeks × sessions per week).'),
+        stop_reason: stopReason,
+        usage: response.usage
+      });
+    }
+    if (stopReason === 'max_tokens') {
+      console.warn('[ai] plan hit max_tokens; may be truncated. workouts=' + workoutCount);
+    }
+
     var validIds = {};
     exercises.forEach(function (ex) { validIds[ex.id] = true; });
     var invalidIds = [];
@@ -230,6 +254,8 @@ app.post('/api/ai/generate-plan', requireUser, async function (req, res) {
     res.json({
       plan: plan,
       invalid_exercise_ids: invalidIds,
+      stop_reason: stopReason,
+      workout_count: workoutCount,
       model: MODEL,
       usage: response.usage
     });
@@ -370,7 +396,7 @@ app.post('/api/ai/adapt-plan', requireUser, async function (req, res) {
 
     var response = await client.messages.create({
       model: MODEL,
-      max_tokens: 6000,
+      max_tokens: 16000,
       tools: [adjustTool],
       tool_choice: { type: 'tool', name: 'propose_adjustments' },
       messages: [{ role: 'user', content: prompt }]

@@ -210,6 +210,17 @@ function GeneratorWizard({ onClose, onSaved }) {
         <p className="text-text-muted">{preview.plan.description}</p>
 
         <div className="space-y-3 max-h-96 overflow-y-auto">
+          {(preview.plan.workouts || []).length === 0 && (
+            <div className="rounded-lg bg-danger/10 border border-danger/30 px-3 py-3 text-sm text-danger">
+              <div className="font-semibold mb-1">No workouts returned</div>
+              <div>
+                The AI generated a plan description but no actual workouts. This usually means
+                the plan was too large for one generation.
+                {preview.stop_reason === 'max_tokens' && ' (The response hit the token limit.)'}{' '}
+                Try a smaller plan: fewer weeks or fewer sessions per week, then regenerate.
+              </div>
+            </div>
+          )}
           {(preview.plan.workouts || []).map((w, i) => (
             <div key={i} className="bg-bg-raised rounded-lg p-3 border border-border-subtle">
               <div className="font-semibold mb-2">
@@ -239,7 +250,11 @@ function GeneratorWizard({ onClose, onSaved }) {
 
         <div className="flex gap-2 pt-2 border-t border-border-subtle">
           <button className="btn-secondary flex-1" onClick={() => setPreview(null)} disabled={busy}>Regenerate</button>
-          <button className="btn-primary flex-1" onClick={handleSave} disabled={busy}>
+          <button
+            className="btn-primary flex-1"
+            onClick={handleSave}
+            disabled={busy || (preview.plan.workouts || []).length === 0}
+          >
             {busy ? 'Saving...' : 'Save and activate'}
           </button>
         </div>

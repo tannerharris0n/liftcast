@@ -15,6 +15,8 @@ import {
   EMPTY_SESSION_STATE
 } from '../lib/session.js';
 import { RestTimerChip } from '../components/RestTimer.jsx';
+import AudioSettings from '../components/AudioSettings.jsx';
+import { unlockAudio } from '../lib/audio.js';
 
 export default function Workout() {
   const { workoutId } = useParams();
@@ -31,6 +33,13 @@ export default function Workout() {
   const [weightInput, setWeightInput] = useState('');
   const [lastPerf, setLastPerf] = useState(null);
   const [lastPerfLoading, setLastPerfLoading] = useState(false);
+
+  // Prime the audio context so rest-timer cues can play later without
+  // needing a fresh user gesture. Landing on this page via navigation
+  // from Home/Plans counts as a gesture.
+  useEffect(() => {
+    unlockAudio();
+  }, []);
 
   // Subscribe to active_sessions
   useEffect(() => {
@@ -230,9 +239,12 @@ export default function Workout() {
               <div className="font-semibold truncate">{workout.name}</div>
             </div>
           </div>
-          <div className="flex items-center gap-2 text-xs text-text-muted">
-            <span className={`w-2 h-2 rounded-full ${connected ? 'bg-ok' : 'bg-text-dim'}`} />
-            <span>{completedTotal}/{totalSetsInWorkout} sets</span>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 text-xs text-text-muted">
+              <span className={`w-2 h-2 rounded-full ${connected ? 'bg-ok' : 'bg-text-dim'}`} />
+              <span>{completedTotal}/{totalSetsInWorkout} sets</span>
+            </div>
+            <AudioSettings />
           </div>
         </header>
 

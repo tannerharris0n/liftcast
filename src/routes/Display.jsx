@@ -8,6 +8,8 @@ import {
 } from '../lib/session.js';
 import { findUserBySlug } from '../lib/data.js';
 import { RestTimerFullscreen } from '../components/RestTimer.jsx';
+import AudioSettings from '../components/AudioSettings.jsx';
+import { unlockAudio } from '../lib/audio.js';
 
 function useNow(intervalMs = 1000) {
   const [now, setNow] = useState(() => new Date());
@@ -306,24 +308,29 @@ export default function Display() {
     <div
       className="min-h-screen bg-bg relative"
       onMouseMove={() => setShowControls(true)}
-      onClick={() => setShowControls(true)}
+      onClick={() => { setShowControls(true); unlockAudio(); }}
     >
       {content}
 
       <div className={`fixed top-4 right-4 transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0'}`}>
-        <div className="flex items-center gap-2 text-xs bg-bg-alt/80 backdrop-blur border border-border-subtle rounded-full px-3 py-1.5">
-          <span className={`w-2 h-2 rounded-full ${connected ? 'bg-ok' : 'bg-text-dim'}`} />
-          <span className="text-text-muted">{connected ? 'live' : 'connecting'}</span>
-          {targetUser?.display_name && (
-            <>
-              <span className="text-text-dim">·</span>
-              <span className="text-accent">{targetUser.display_name}</span>
-            </>
-          )}
-          <span className="text-text-dim">·</span>
-          <Link to="/" className="text-text-muted hover:text-text">menu</Link>
-          <span className="text-text-dim">·</span>
-          <a href="/cdn-cgi/access/logout" className="text-text-muted hover:text-text">sign out</a>
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 text-xs bg-bg-alt/80 backdrop-blur border border-border-subtle rounded-full px-3 py-1.5">
+            <span className={`w-2 h-2 rounded-full ${connected ? 'bg-ok' : 'bg-text-dim'}`} />
+            <span className="text-text-muted">{connected ? 'live' : 'connecting'}</span>
+            {targetUser?.display_name && (
+              <>
+                <span className="text-text-dim">·</span>
+                <span className="text-accent">{targetUser.display_name}</span>
+              </>
+            )}
+            <span className="text-text-dim">·</span>
+            <Link to="/" className="text-text-muted hover:text-text">menu</Link>
+            <span className="text-text-dim">·</span>
+            <a href="/cdn-cgi/access/logout" className="text-text-muted hover:text-text">sign out</a>
+          </div>
+          <div className="bg-bg-alt/80 backdrop-blur border border-border-subtle rounded-lg">
+            <AudioSettings />
+          </div>
         </div>
         {slugError && (
           <div className="mt-2 bg-danger/20 border border-danger/40 text-danger text-xs px-3 py-1.5 rounded-full">

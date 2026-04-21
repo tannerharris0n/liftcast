@@ -1,16 +1,40 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
+import { playCountdownBeep, playGoBeep } from '../lib/audio.js';
 
 export function useRestRemaining(restTimer) {
   const [remaining, setRemaining] = useState(null);
+  // Track the last cued second so we only fire each beep once per timer.
+  // Initialized to a sentinel that won't match any real value.
+  const lastCuedRef = useRef(null);
+
   useEffect(() => {
     if (!restTimer) {
       setRemaining(null);
+      lastCuedRef.current = null;
       return;
     }
+    // Reset cue tracking when a new timer starts
+    lastCuedRef.current = null;
+
     const tick = () => {
       const end = restTimer.startedAt + restTimer.durationSec * 1000;
       const ms = end - Date.now();
-      setRemaining(Math.max(0, Math.ceil(ms / 1000)));
+      const secs = Math.max(0, Math.ceil(ms / 1000));
+      setRemaining(secs);
+
+      // Fire audio cues at the transition into each second. We only cue
+      // countdown beeps if the overall timer was at least 4 seconds long
+      // (short rest periods would sound chaotic).
+      if (secs !== lastCuedRef.current) {
+        if (lastCuedRef.current != null && restTimer.durationSec >= 4) {
+          if (secs === 3 || secs === 2 || secs === 1) {
+            playCountdownBeep();
+          } else if (secs === 0) {
+            playGoBeep();
+          }
+        }
+        lastCuedRef.current = secs;
+      }
     };
     tick();
     const id = setInterval(tick, 200);

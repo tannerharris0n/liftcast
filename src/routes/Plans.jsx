@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { listPlans, savePlan, setActivePlan, deletePlan, listExercises } from '../lib/data.js';
 import { generatePlan } from '../lib/api.js';
+import { getWeightUnit, displayToKg } from '../lib/units.js';
 
 function PlanRow({ plan, onActivate, onDelete, onOpen }) {
   return (
@@ -110,15 +111,24 @@ export default function Plans() {
 
 function GeneratorWizard({ onClose, onSaved }) {
   const { user } = useAuth();
+  const [unit] = useState(() => getWeightUnit());
   const [form, setForm] = useState({
-    weight_kg: '',
-    goal_weight_kg: '',
+    // Display values in user's preferred unit; converted to kg on submit
+    weight: '',
+    goal_weight: '',
     primary: 'fat_loss',
     secondary: 'strength_retention',
     weeks: 4,
     sessions_per_week: 4,
     session_minutes: 45,
-    equipment: { dumbbell: true, bench: true, band: true, bodyweight: true }
+    equipment: { dumbbell: true, bench: true, band: true, bodyweight: true },
+    // Strength baseline - the "how strong are you right now" self-assessment
+    experience: 'novice',
+    dumbbell_max: '', // heaviest pair of dumbbells user owns, in their display unit
+    strength_upper: 'intermediate',
+    strength_lower: 'intermediate',
+    strength_core: 'intermediate',
+    injuries: ''
   });
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(null);
@@ -140,10 +150,14 @@ function GeneratorWizard({ onClose, onSaved }) {
       if (exercises.length < 10) {
         throw new Error('Not enough exercises match the selected equipment. Add more equipment options.');
       }
+      // Convert display values to kg for storage
+      const weightKg = displayToKg(form.weight, unit);
+      const goalKg = displayToKg(form.goal_weight, unit);
+      const dbMaxKg = displayToKg(form.dumbbell_max, unit);
       const payload = {
         goals: {
-          weight_kg: form.weight_kg ? Number(form.weight_kg) : null,
-          goal_weight_kg: form.goal_weight_kg ? Number(form.goal_weight_kg) : null,
+          weight_kg: weightKg,
+          goal_weight_kg: goalKg,
           primary: form.primary,
           secondary: form.secondary
         },
@@ -151,6 +165,15 @@ function GeneratorWizard({ onClose, onSaved }) {
         sessions_per_week: Number(form.sessions_per_week),
         session_minutes: Number(form.session_minutes),
         equipment,
+        baseline: {
+          experience: form.experience,
+          dumbbell_max_kg: dbMaxKg,
+          strength_upper: form.strength_upper,
+          strength_lower: form.strength_lower,
+          strength_core: form.strength_core,
+          injuries: form.injuries.trim() || null,
+          unit_preference: unit
+        },
         exercises: exercises.map((e) => ({
           id: e.id,
           name: e.name,
@@ -271,12 +294,12 @@ function GeneratorWizard({ onClose, onSaved }) {
 
       <div className="grid sm:grid-cols-2 gap-4">
         <div>
-          <label className="label">Current weight (kg)</label>
-          <input type="number" inputMode="decimal" className="input" value={form.weight_kg} onChange={(e) => update('weight_kg', e.target.value)} placeholder="e.g. 95" />
+          <label className="label">Current weight ({unit})</label>
+          <input type="number" inputMode="decimal" className="input" value={form.weight} onChange={(e) => update('weight', e.target.value)} placeholder={unit === 'lb' ? 'e.g. 210' : 'e.g. 95'} />
         </div>
         <div>
-          <label className="label">Goal weight (kg)</label>
-          <input type="number" inputMode="decimal" className="input" value={form.goal_weight_kg} onChange={(e) => update('goal_weight_kg', e.target.value)} placeholder="e.g. 85" />
+          <label className="label">Goal weight ({unit})</label>
+          <input type="number" inputMode="decimal" className="input" value={form.goal_weight} onChange={(e) => update('goal_weight', e.target.value)} placeholder={unit === 'lb' ? 'e.g. 185' : 'e.g. 85'} />
         </div>
       </div>
 
@@ -333,6 +356,84 @@ function GeneratorWizard({ onClose, onSaved }) {
               {key}
             </button>
           ))}
+        </div>
+      </div>
+
+      {/* --- Strength baseline section --- */}
+      <div className="pt-4 border-t border-border-subtle">
+        <div className="mb-3">
+          <h3 className="font-semibold">Strength baseline</h3>
+          <p className="text-text-muted text-xs mt-1">
+            Helps the AI match the starting intensity to where you are. Be honest — easier to push harder later than back off week 1.
+          </p>
+        </div>
+
+        <div className="mb-4">
+          <label className="label">Overall experience lifting</label>
+          <select className="input" value={form.experience} onChange={(e) => update('experience', e.target.value)}>
+            <option value="returning">Returning after a break (months/years off)</option>
+            <option value="novice">Novice — less than 6 months of consistent training</option>
+            <option value="intermediate">Intermediate — 6 months to 2 years of consistent training</option>
+            <option value="advanced">Advanced — 2+ years of consistent training</option>
+          </select>
+        </div>
+
+        {form.equipment.dumbbell && (
+          <div className="mb-4">
+            <label className="label">Heaviest pair of dumbbells you own ({unit})</label>
+            <input
+              type="number"
+              inputMode="decimal"
+              className="input"
+              value={form.dumbbell_max}
+              onChange={(e) => update('dumbbell_max', e.target.value)}
+              placeholder={unit === 'lb' ? 'e.g. 50 (lbs each)' : 'e.g. 22.5 (kg each)'}
+            />
+            <p className="text-text-dim text-xs mt-1">
+              Tells the AI what your ceiling is — so it won't prescribe weights you can't load.
+            </p>
+          </div>
+        )}
+
+        <div className="grid sm:grid-cols-3 gap-3 mb-4">
+          <div>
+            <label className="label text-xs">Upper body</label>
+            <select className="input text-sm" value={form.strength_upper} onChange={(e) => update('strength_upper', e.target.value)}>
+              <option value="weak">Weak</option>
+              <option value="beginner">Beginner</option>
+              <option value="intermediate">Intermediate</option>
+              <option value="strong">Strong</option>
+            </select>
+          </div>
+          <div>
+            <label className="label text-xs">Lower body</label>
+            <select className="input text-sm" value={form.strength_lower} onChange={(e) => update('strength_lower', e.target.value)}>
+              <option value="weak">Weak</option>
+              <option value="beginner">Beginner</option>
+              <option value="intermediate">Intermediate</option>
+              <option value="strong">Strong</option>
+            </select>
+          </div>
+          <div>
+            <label className="label text-xs">Core</label>
+            <select className="input text-sm" value={form.strength_core} onChange={(e) => update('strength_core', e.target.value)}>
+              <option value="weak">Weak</option>
+              <option value="beginner">Beginner</option>
+              <option value="intermediate">Intermediate</option>
+              <option value="strong">Strong</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label className="label">Injuries or limitations (optional)</label>
+          <input
+            type="text"
+            className="input"
+            value={form.injuries}
+            onChange={(e) => update('injuries', e.target.value)}
+            placeholder="e.g. bad left shoulder, avoid overhead pressing"
+          />
         </div>
       </div>
 

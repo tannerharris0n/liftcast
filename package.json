@@ -1,6 +1,6 @@
 {
   "name": "liftcast",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "private": true,
   "description": "LiftCast - workout app with phone-to-monitor sync",
   "type": "module",

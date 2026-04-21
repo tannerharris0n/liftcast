@@ -117,6 +117,7 @@ app.post('/api/ai/generate-plan', requireUser, async function (req, res) {
 
     var body = req.body || {};
     var goals = body.goals || {};
+    var baseline = body.baseline || {};
     var weeks = Math.max(1, Math.min(12, parseInt(body.weeks || 4, 10)));
     var sessionsPerWeek = Math.max(2, Math.min(6, parseInt(body.sessions_per_week || 4, 10)));
     var sessionMinutes = Math.max(20, Math.min(120, parseInt(body.session_minutes || 45, 10)));
@@ -138,6 +139,25 @@ app.post('/api/ai/generate-plan', requireUser, async function (req, res) {
         (ex.is_compound ? ' | compound' : '');
     }).join('\n');
 
+    // --- Build baseline section only if provided ---
+    var baselineText = '';
+    if (baseline && Object.keys(baseline).length > 0) {
+      var dbMax = baseline.dumbbell_max_kg;
+      var dbMaxLb = dbMax ? Math.round(dbMax * 2.20462) : null;
+      baselineText = '\nSTRENGTH BASELINE (tailor intensity to this):\n' +
+        '- Overall lifting experience: ' + (baseline.experience || 'unspecified') + '\n' +
+        '- Upper body strength: ' + (baseline.strength_upper || 'unspecified') + '\n' +
+        '- Lower body strength: ' + (baseline.strength_lower || 'unspecified') + '\n' +
+        '- Core strength: ' + (baseline.strength_core || 'unspecified') + '\n' +
+        (dbMax ? '- Heaviest dumbbell pair available: ' + dbMax.toFixed(1) + ' kg (' + dbMaxLb + ' lb) each\n' : '') +
+        (baseline.injuries ? '- Injuries / limitations: ' + baseline.injuries + '\n' : '') +
+        'Use these to calibrate starting difficulty:\n' +
+        '  * weak/returning/novice: lower volume (2-3 sets), higher reps (10-15), longer rest, bodyweight regressions where appropriate\n' +
+        '  * beginner/intermediate: standard volume (3 sets), moderate reps (8-12)\n' +
+        '  * strong/advanced: higher volume (3-4 sets), can include lower rep ranges (5-8) for compounds\n' +
+        'If user reports injuries or a weak area, avoid aggressive exercises for that region.\n';
+    }
+
     var prompt =
       'You are an experienced strength & conditioning coach designing a workout plan.\n\n' +
       'USER PROFILE:\n' +
@@ -148,7 +168,8 @@ app.post('/api/ai/generate-plan', requireUser, async function (req, res) {
       '- Equipment available: ' + equipment.join(', ') + '\n' +
       '- Sessions per week: ' + sessionsPerWeek + '\n' +
       '- Target session length: ~' + sessionMinutes + ' minutes\n' +
-      '- Plan length: ' + weeks + ' weeks\n\n' +
+      '- Plan length: ' + weeks + ' weeks\n' +
+      baselineText + '\n' +
       'AVAILABLE EXERCISES (use ONLY these exact IDs):\n' +
       exerciseSummary + '\n\n' +
       'Design a ' + weeks + '-week plan with ' + sessionsPerWeek + ' distinct workouts per week. ' +

@@ -16,7 +16,9 @@ import {
 } from '../lib/session.js';
 import { RestTimerChip } from '../components/RestTimer.jsx';
 import AudioSettings from '../components/AudioSettings.jsx';
+import UnitToggle from '../components/UnitToggle.jsx';
 import { unlockAudio } from '../lib/audio.js';
+import { getWeightUnit, displayToKg, kgToDisplay, formatWeight } from '../lib/units.js';
 
 export default function Workout() {
   const { workoutId } = useParams();
@@ -31,8 +33,20 @@ export default function Workout() {
   const [error, setError] = useState(null);
   const [repInput, setRepInput] = useState('');
   const [weightInput, setWeightInput] = useState('');
+  const [unit, setUnit] = useState(() => getWeightUnit());
   const [lastPerf, setLastPerf] = useState(null);
   const [lastPerfLoading, setLastPerfLoading] = useState(false);
+
+  // Sync unit setting live when toggled anywhere in the app
+  useEffect(() => {
+    const handler = () => setUnit(getWeightUnit());
+    window.addEventListener('liftcast:unitchange', handler);
+    window.addEventListener('storage', handler);
+    return () => {
+      window.removeEventListener('liftcast:unitchange', handler);
+      window.removeEventListener('storage', handler);
+    };
+  }, []);
 
   // Prime the audio context so rest-timer cues can play later without
   // needing a fresh user gesture. Landing on this page via navigation
@@ -107,23 +121,30 @@ export default function Workout() {
         setLastPerf(perf);
         // Pre-fill weight with the last heaviest working weight if input is empty
         if (perf && perf.sets.length > 0 && weightInput === '') {
-          const maxWeight = Math.max(...perf.sets.map((s) => Number(s.weightKg) || 0));
-          if (maxWeight > 0) setWeightInput(String(maxWeight));
+          const maxWeightKg = Math.max(...perf.sets.map((s) => Number(s.weightKg) || 0));
+          if (maxWeightKg > 0) {
+            const displayVal = kgToDisplay(maxWeightKg, unit);
+            // Round to sensible increment: 0 decimals for lb, 1 for kg
+            const rounded = unit === 'lb' ? Math.round(displayVal) : Math.round(displayVal * 2) / 2;
+            setWeightInput(String(rounded));
+          }
         }
       })
       .finally(() => { if (!cancelled) setLastPerfLoading(false); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, workout?.currentExerciseIdx, currentEx?.exercise_id]);
+  }, [user?.id, workout?.currentExerciseIdx, currentEx?.exercise_id, unit]);
 
   async function handleLogSet() {
     if (!currentEx) return;
     setBusy(true);
     setError(null);
     try {
+      // Convert display value back to kg for storage
+      const weightKg = displayToKg(weightInput, unit) || 0;
       await logSet(user.id, state, {
         actualReps: Number(repInput) || 0,
-        weightKg: Number(weightInput) || 0
+        weightKg: weightKg
       });
     } catch (err) {
       setError(err.message);
@@ -149,10 +170,21 @@ export default function Workout() {
           console.error('saveSession failed', err);
         }
       }
-      navigate('/history');
+      navigate('/');
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Leave without saving anything. Confirm if mid-workout. */
+  async function handleExit() {
+    const hasProgress = state && (state.mode === 'workout' || state.mode === 'rest') &&
+      (state.currentExerciseIdx > 0 || (state.loggedSets && state.loggedSets.length > 0));
+    if (hasProgress) {
+      const ok = confirm('Exit workout without saving progress?');
+      if (!ok) return;
+    }
+    navigate('/');
   }
 
   async function handleRestart() {
@@ -193,7 +225,8 @@ export default function Workout() {
     const duration = workout.finishedAt
       ? Math.floor((workout.finishedAt - workout.startedAt) / 1000 / 60)
       : 0;
-    const volume = sets.reduce((s, x) => s + (x.weightKg || 0) * (x.actualReps || 0), 0);
+    const volumeKg = sets.reduce((s, x) => s + (x.weightKg || 0) * (x.actualReps || 0), 0);
+    const volumeDisplay = kgToDisplay(volumeKg, unit);
     return (
       <div className="min-h-screen flex items-center justify-center p-6">
         <div className="card p-8 max-w-md w-full text-center">
@@ -209,8 +242,8 @@ export default function Workout() {
               <div className="text-text-muted text-xs uppercase tracking-wider">Min</div>
             </div>
             <div>
-              <div className="text-3xl font-bold tabular">{Math.round(volume)}</div>
-              <div className="text-text-muted text-xs uppercase tracking-wider">Volume kg</div>
+              <div className="text-3xl font-bold tabular">{Math.round(volumeDisplay)}</div>
+              <div className="text-text-muted text-xs uppercase tracking-wider">Volume {unit}</div>
             </div>
           </div>
           <div className="space-y-2">
@@ -233,7 +266,13 @@ export default function Workout() {
       <div className="max-w-xl mx-auto">
         <header className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3 min-w-0">
-            <Link to="/" className="text-text-muted hover:text-text">&larr;</Link>
+            <button
+              onClick={handleExit}
+              className="px-3 py-1.5 rounded-lg text-sm border border-border text-text-muted hover:text-text hover:bg-bg-raised transition-colors"
+              title="Exit workout"
+            >
+              &larr; Exit
+            </button>
             <div className="min-w-0">
               <div className="text-xs text-text-muted uppercase tracking-wider">Workout</div>
               <div className="font-semibold truncate">{workout.name}</div>
@@ -244,6 +283,7 @@ export default function Workout() {
               <span className={`w-2 h-2 rounded-full ${connected ? 'bg-ok' : 'bg-text-dim'}`} />
               <span>{completedTotal}/{totalSetsInWorkout} sets</span>
             </div>
+            <UnitToggle />
             <AudioSettings />
           </div>
         </header>
@@ -309,7 +349,7 @@ export default function Workout() {
               <div className="flex flex-wrap gap-2 text-sm tabular">
                 {lastPerf.sets.map((s, i) => (
                   <span key={i} className="bg-bg px-2 py-1 rounded border border-border-subtle">
-                    {s.weightKg ? s.weightKg + 'kg × ' : ''}{s.actualReps}
+                    {s.weightKg ? formatWeight(s.weightKg, unit) + ' × ' : ''}{s.actualReps}
                   </span>
                 ))}
               </div>
@@ -330,11 +370,11 @@ export default function Workout() {
                 />
               </div>
               <div>
-                <label className="label">Weight (kg)</label>
+                <label className="label">Weight ({unit})</label>
                 <input
                   type="number"
                   inputMode="decimal"
-                  step="0.5"
+                  step={unit === 'lb' ? '2.5' : '0.5'}
                   className="input tabular text-center text-xl"
                   value={weightInput}
                   onChange={(e) => setWeightInput(e.target.value)}

@@ -6,6 +6,7 @@ import { getSessionsForPlan } from '../lib/history.js';
 import { mostRecentCompletedWeek } from '../lib/progression.js';
 import { latestWeight } from '../lib/weights.js';
 import { computeStreak } from '../lib/stats.js';
+import UnitToggle from '../components/UnitToggle.jsx';
 
 function NavCard({ to, title, subtitle, color = 'accent', icon }) {
   const colorMap = {
@@ -91,7 +92,8 @@ export default function Home() {
             <div className="w-8 h-8 rounded-lg bg-accent flex items-center justify-center text-bg font-bold">L</div>
             <span className="text-xl font-bold tracking-tight">LiftCast</span>
           </div>
-          <div className="flex items-center gap-4 text-sm">
+          <div className="flex items-center gap-3 text-sm">
+            <UnitToggle />
             <span className="text-text-muted hidden sm:inline">{user?.email}</span>
             <a href="/cdn-cgi/access/logout" className="text-text-muted hover:text-text">Sign out</a>
           </div>

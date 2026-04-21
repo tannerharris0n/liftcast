@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { listSessions } from '../lib/data.js';
+import UnitToggle from '../components/UnitToggle.jsx';
+import { getWeightUnit, kgToDisplay, formatWeight } from '../lib/units.js';
 
 function formatDuration(sec) {
   if (!sec) return '—';
@@ -35,6 +37,18 @@ export default function History() {
       .finally(() => setLoading(false));
   }, [user]);
 
+  // Unit preference, syncs live with other tabs/components
+  const [unit, setUnit] = useState(() => getWeightUnit());
+  useEffect(() => {
+    const handler = () => setUnit(getWeightUnit());
+    window.addEventListener('liftcast:unitchange', handler);
+    window.addEventListener('storage', handler);
+    return () => {
+      window.removeEventListener('liftcast:unitchange', handler);
+      window.removeEventListener('storage', handler);
+    };
+  }, []);
+
   const totalSets = sessions.reduce((s, x) => s + (x.total_sets || 0), 0);
   const totalVolume = sessions.reduce((s, x) => s + Number(x.total_volume_kg || 0), 0);
   const totalMinutes = sessions.reduce((s, x) => s + Math.floor((x.duration_sec || 0) / 60), 0);
@@ -42,12 +56,15 @@ export default function History() {
   return (
     <div className="min-h-screen p-6">
       <div className="max-w-3xl mx-auto">
-        <header className="flex items-center gap-3 mb-8">
-          <Link to="/" className="text-text-muted hover:text-text">&larr;</Link>
-          <div>
-            <div className="text-xs text-text-muted uppercase tracking-wider">History</div>
-            <h1 className="text-2xl font-bold tracking-tight">Session history</h1>
+        <header className="flex items-center justify-between gap-3 mb-8">
+          <div className="flex items-center gap-3">
+            <Link to="/" className="text-text-muted hover:text-text">&larr;</Link>
+            <div>
+              <div className="text-xs text-text-muted uppercase tracking-wider">History</div>
+              <h1 className="text-2xl font-bold tracking-tight">Session history</h1>
+            </div>
           </div>
+          <UnitToggle />
         </header>
 
         {loading ? (
@@ -80,7 +97,8 @@ export default function History() {
             <div className="space-y-2">
               {sessions.map((s) => {
                 const isOpen = expanded === s.id;
-                const volume = Math.round(Number(s.total_volume_kg || 0));
+                const volumeKg = Number(s.total_volume_kg || 0);
+                const volumeDisplay = Math.round(kgToDisplay(volumeKg, unit) || 0);
                 return (
                   <div key={s.id} className="card overflow-hidden">
                     <button
@@ -91,7 +109,7 @@ export default function History() {
                         <div className="font-semibold truncate">{s.name}</div>
                         <div className="text-text-muted text-sm">
                           {relativeDate(s.started_at)} · {s.total_sets} sets
-                          {volume > 0 ? ' · ' + volume + ' kg vol' : ''}
+                          {volumeDisplay > 0 ? ' · ' + volumeDisplay + ' ' + unit + ' vol' : ''}
                         </div>
                       </div>
                       <div className="text-text-muted tabular text-sm ml-4 shrink-0">
@@ -104,7 +122,7 @@ export default function History() {
                           <div>Exercise</div>
                           <div className="text-center">Set</div>
                           <div className="text-center">Reps</div>
-                          <div className="text-right">Weight</div>
+                          <div className="text-right">Weight ({unit})</div>
                         </div>
                         <div className="space-y-1 text-sm">
                           {(s.sets || []).map((st, i) => (
@@ -112,7 +130,7 @@ export default function History() {
                               <div className="truncate text-text-muted">{st.exercise_id}</div>
                               <div className="text-center tabular">{st.setNumber}</div>
                               <div className="text-center tabular">{st.actualReps}</div>
-                              <div className="text-right tabular">{st.weightKg || '—'}</div>
+                              <div className="text-right tabular">{st.weightKg ? formatWeight(st.weightKg, unit, { showUnit: false }) : '—'}</div>
                             </div>
                           ))}
                         </div>

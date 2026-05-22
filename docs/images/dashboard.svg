@@ -1,0 +1,186 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 820" font-family="'Plus Jakarta Sans', system-ui, sans-serif">
+  <defs>
+    <linearGradient id="dashBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0D1117"/>
+      <stop offset="100%" stop-color="#0a0e14"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="820" fill="url(#dashBg)"/>
+
+  <!-- header -->
+  <g transform="translate(60, 50)">
+    <text x="0" y="0" fill="#8B949E" font-size="11" font-weight="600" letter-spacing="3">DASHBOARD</text>
+    <text x="0" y="32" fill="#E6EDF3" font-size="28" font-weight="700" letter-spacing="-0.5">Progress</text>
+
+    <g transform="translate(880, -8)">
+      <rect width="80" height="32" rx="8" fill="#151B23" stroke="#21262D"/>
+      <text x="40" y="21" fill="#8B949E" font-size="12" text-anchor="middle">kg / lb</text>
+    </g>
+    <g transform="translate(970, -8)">
+      <rect width="140" height="32" rx="8" fill="#F0B840"/>
+      <text x="70" y="21" fill="#0D1117" font-size="13" font-weight="700" text-anchor="middle">Log weight</text>
+    </g>
+  </g>
+
+  <!-- Weight hero card -->
+  <g transform="translate(60, 110)">
+    <rect width="1080" height="220" rx="14" fill="#151B23" stroke="#21262D"/>
+
+    <g transform="translate(30, 32)">
+      <text x="0" y="0" fill="#8B949E" font-size="11" font-weight="600" letter-spacing="2">CURRENT WEIGHT</text>
+      <text x="0" y="56" fill="#E6EDF3" font-size="64" font-weight="700" font-family="'JetBrains Mono', monospace" letter-spacing="-2">
+        92.3<tspan fill="#8B949E" font-size="28"> kg</tspan>
+      </text>
+      <text x="0" y="80" fill="#6E7681" font-size="11">last logged today</text>
+    </g>
+
+    <g transform="translate(280, 32)">
+      <text x="0" y="0" fill="#8B949E" font-size="11" font-weight="600" letter-spacing="2">GOAL</text>
+      <text x="0" y="36" fill="#4DB870" font-size="32" font-weight="700" font-family="'JetBrains Mono', monospace">
+        85.0<tspan fill="#8B949E" font-size="18"> kg</tspan>
+      </text>
+    </g>
+
+    <g transform="translate(440, 32)">
+      <text x="0" y="0" fill="#8B949E" font-size="11" font-weight="600" letter-spacing="2">TO GO</text>
+      <text x="0" y="36" fill="#E6EDF3" font-size="32" font-weight="700" font-family="'JetBrains Mono', monospace">7.3 kg</text>
+    </g>
+
+    <g transform="translate(600, 32)">
+      <text x="0" y="0" fill="#8B949E" font-size="11" font-weight="600" letter-spacing="2">PER WEEK</text>
+      <text x="0" y="36" fill="#4DB870" font-size="32" font-weight="700" font-family="'JetBrains Mono', monospace">-0.42 kg</text>
+      <text x="0" y="56" fill="#6E7681" font-size="10">last 28 days</text>
+    </g>
+
+    <!-- progress strip -->
+    <g transform="translate(30, 134)">
+      <text x="0" y="0" fill="#8B949E" font-size="10">98.0 kg start</text>
+      <text x="510" y="0" fill="#8B949E" font-size="10" text-anchor="middle" font-family="'JetBrains Mono', monospace">44%</text>
+      <text x="1020" y="0" fill="#8B949E" font-size="10" text-anchor="end">85.0 kg goal</text>
+      <rect x="0" y="10" width="1020" height="6" rx="3" fill="#1C232D"/>
+      <rect x="0" y="10" width="450" height="6" rx="3" fill="#4DB870"/>
+    </g>
+
+    <!-- sparkline -->
+    <g transform="translate(30, 170)">
+      <polyline
+        points="0,16 60,18 120,14 180,22 240,18 300,24 360,20 420,28 480,24 540,30 600,28 660,34 720,30 780,36 840,32 900,38 960,34 1020,40"
+        stroke="#F0B840" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="0" y1="46" x2="1020" y2="46" stroke="#4DB870" stroke-width="1" stroke-dasharray="4 4" opacity="0.5"/>
+    </g>
+  </g>
+
+  <!-- Stat cards row -->
+  <g transform="translate(60, 350)">
+    <g>
+      <rect width="258" height="92" rx="12" fill="#151B23" stroke="#21262D"/>
+      <text x="20" y="28" fill="#8B949E" font-size="10" font-weight="600" letter-spacing="2">STREAK</text>
+      <text x="20" y="68" fill="#F0B840" font-size="32" font-weight="700" font-family="'JetBrains Mono', monospace">5<tspan fill="#8B949E" font-size="18"> days</tspan></text>
+    </g>
+    <g transform="translate(274, 0)">
+      <rect width="258" height="92" rx="12" fill="#151B23" stroke="#21262D"/>
+      <text x="20" y="28" fill="#8B949E" font-size="10" font-weight="600" letter-spacing="2">THIS WEEK</text>
+      <text x="20" y="68" fill="#E6EDF3" font-size="32" font-weight="700" font-family="'JetBrains Mono', monospace">4<tspan fill="#8B949E" font-size="18"> sessions</tspan></text>
+    </g>
+    <g transform="translate(548, 0)">
+      <rect width="258" height="92" rx="12" fill="#151B23" stroke="#21262D"/>
+      <text x="20" y="28" fill="#8B949E" font-size="10" font-weight="600" letter-spacing="2">WEEK VOLUME</text>
+      <text x="20" y="68" fill="#E6EDF3" font-size="32" font-weight="700" font-family="'JetBrains Mono', monospace">18,420<tspan fill="#8B949E" font-size="18"> kg</tspan></text>
+    </g>
+    <g transform="translate(822, 0)">
+      <rect width="258" height="92" rx="12" fill="#151B23" stroke="#21262D"/>
+      <text x="20" y="28" fill="#8B949E" font-size="10" font-weight="600" letter-spacing="2">EST. KCAL BURNED</text>
+      <text x="20" y="64" fill="#4DB870" font-size="32" font-weight="700" font-family="'JetBrains Mono', monospace">3,840</text>
+      <text x="20" y="80" fill="#6E7681" font-size="10">this week</text>
+    </g>
+  </g>
+
+  <!-- Weekly volume bars -->
+  <g transform="translate(60, 462)">
+    <rect width="1080" height="160" rx="12" fill="#151B23" stroke="#21262D"/>
+    <text x="20" y="30" fill="#E6EDF3" font-size="14" font-weight="700">Weekly volume</text>
+    <text x="1060" y="30" fill="#8B949E" font-size="11" text-anchor="end">last 8 weeks</text>
+
+    <g transform="translate(60, 140)" font-family="'JetBrains Mono', monospace">
+      <!-- 8 bars -->
+      <g>
+        <rect x="0" y="-50" width="80" height="50" rx="3" fill="#F0B840" opacity="0.55"/>
+        <text x="40" y="14" fill="#6E7681" font-size="10" text-anchor="middle">W1</text>
+      </g>
+      <g transform="translate(120, 0)">
+        <rect x="0" y="-62" width="80" height="62" rx="3" fill="#F0B840" opacity="0.65"/>
+        <text x="40" y="14" fill="#6E7681" font-size="10" text-anchor="middle">W2</text>
+      </g>
+      <g transform="translate(240, 0)">
+        <rect x="0" y="-58" width="80" height="58" rx="3" fill="#F0B840" opacity="0.6"/>
+        <text x="40" y="14" fill="#6E7681" font-size="10" text-anchor="middle">W3</text>
+      </g>
+      <g transform="translate(360, 0)">
+        <rect x="0" y="-72" width="80" height="72" rx="3" fill="#F0B840" opacity="0.75"/>
+        <text x="40" y="14" fill="#6E7681" font-size="10" text-anchor="middle">W4</text>
+      </g>
+      <g transform="translate(480, 0)">
+        <rect x="0" y="-68" width="80" height="68" rx="3" fill="#F0B840" opacity="0.7"/>
+        <text x="40" y="14" fill="#6E7681" font-size="10" text-anchor="middle">W5</text>
+      </g>
+      <g transform="translate(600, 0)">
+        <rect x="0" y="-80" width="80" height="80" rx="3" fill="#F0B840" opacity="0.8"/>
+        <text x="40" y="14" fill="#6E7681" font-size="10" text-anchor="middle">W6</text>
+      </g>
+      <g transform="translate(720, 0)">
+        <rect x="0" y="-74" width="80" height="74" rx="3" fill="#F0B840" opacity="0.75"/>
+        <text x="40" y="14" fill="#6E7681" font-size="10" text-anchor="middle">W7</text>
+      </g>
+      <g transform="translate(840, 0)">
+        <rect x="0" y="-92" width="80" height="92" rx="3" fill="#F0B840"/>
+        <text x="40" y="14" fill="#E6EDF3" font-size="10" text-anchor="middle" font-weight="600">W8</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- Calories + Top lifts -->
+  <g transform="translate(60, 642)">
+    <!-- Calories card -->
+    <g>
+      <rect width="532" height="148" rx="12" fill="#151B23" stroke="#21262D"/>
+      <text x="20" y="30" fill="#E6EDF3" font-size="14" font-weight="700">Calories per week</text>
+      <text x="512" y="30" fill="#8B949E" font-size="10" text-anchor="end">est. from MET 5.0</text>
+      <g transform="translate(40, 130)">
+        <rect x="0" y="-36" width="40" height="36" rx="2" fill="#4DB870" opacity="0.5"/>
+        <rect x="60" y="-44" width="40" height="44" rx="2" fill="#4DB870" opacity="0.55"/>
+        <rect x="120" y="-50" width="40" height="50" rx="2" fill="#4DB870" opacity="0.6"/>
+        <rect x="180" y="-56" width="40" height="56" rx="2" fill="#4DB870" opacity="0.65"/>
+        <rect x="240" y="-52" width="40" height="52" rx="2" fill="#4DB870" opacity="0.6"/>
+        <rect x="300" y="-66" width="40" height="66" rx="2" fill="#4DB870" opacity="0.75"/>
+        <rect x="360" y="-58" width="40" height="58" rx="2" fill="#4DB870" opacity="0.65"/>
+        <rect x="420" y="-72" width="40" height="72" rx="2" fill="#4DB870"/>
+      </g>
+    </g>
+
+    <!-- Top lifts card -->
+    <g transform="translate(548, 0)">
+      <rect width="532" height="148" rx="12" fill="#151B23" stroke="#21262D"/>
+      <text x="20" y="30" fill="#E6EDF3" font-size="14" font-weight="700">Top lifts</text>
+      <text x="512" y="30" fill="#8B949E" font-size="10" text-anchor="end">by est. 1RM</text>
+
+      <g font-size="13" font-family="'JetBrains Mono', monospace">
+        <g transform="translate(20, 60)">
+          <text fill="#E6EDF3" font-weight="600" font-family="'Plus Jakarta Sans', sans-serif">Deadlift</text>
+          <text x="490" fill="#E6EDF3" text-anchor="end" font-weight="700">160 × 5</text>
+          <text x="490" y="14" fill="#8B949E" font-size="10" text-anchor="end">est. 1RM 180.0 kg</text>
+        </g>
+        <g transform="translate(20, 100)">
+          <text fill="#E6EDF3" font-weight="600" font-family="'Plus Jakarta Sans', sans-serif">Back Squat</text>
+          <text x="490" fill="#E6EDF3" text-anchor="end" font-weight="700">125 × 6</text>
+          <text x="490" y="14" fill="#8B949E" font-size="10" text-anchor="end">est. 1RM 145.2 kg</text>
+        </g>
+        <g transform="translate(20, 140)">
+          <text fill="#E6EDF3" font-weight="600" font-family="'Plus Jakarta Sans', sans-serif">Bench Press</text>
+          <text x="490" fill="#E6EDF3" text-anchor="end" font-weight="700">90 × 8</text>
+          <text x="490" y="14" fill="#8B949E" font-size="10" text-anchor="end">est. 1RM 111.4 kg</text>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

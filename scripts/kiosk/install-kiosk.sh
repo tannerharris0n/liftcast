@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # LiftCast kiosk installer for Xubuntu 24.04 (XFCE)
-# v1.4: auth is via Cloudflare Access. Kiosk boots into Chromium at the
-# /cast URL; first time it runs it hits the CF Access login (GitHub),
-# then lands on the display. Cookie persists in a dedicated profile dir.
+# Auth is via Cloudflare Access. Kiosk boots into Chromium at the /cast URL;
+# the first run hits the CF Access login (via your IdP), then lands on the
+# display. The cookie persists in a dedicated profile dir.
 #
 # Usage:
-#   LIFTCAST_URL="https://lift.tannerharrison.com/cast?user=tanner" ./install-kiosk.sh
+#   LIFTCAST_URL="https://<your-domain>/cast?user=<slug>" ./install-kiosk.sh
 #
 # The ?user=<slug> query param tells the display whose session to mirror.
 # Omit it to mirror the signed-in user's own session.
@@ -24,7 +24,7 @@ fi
 
 DISPLAY_URL="${LIFTCAST_URL:-}"
 if [[ -z "$DISPLAY_URL" ]]; then
-  read -rp "Enter the full URL to load (e.g. https://lift.tannerharrison.com/cast?user=tanner): " DISPLAY_URL
+  read -rp "Enter the full URL to load (e.g. https://<your-domain>/cast?user=<slug>): " DISPLAY_URL
 fi
 if [[ -z "$DISPLAY_URL" ]]; then
   echo "No URL provided. Aborting."
@@ -37,7 +37,7 @@ echo "  URL:  $DISPLAY_URL"
 echo "  User: $USER"
 echo ""
 echo "NOTE: This URL is gated by Cloudflare Access. On first boot you'll"
-echo "      need a keyboard attached to sign in with GitHub. After that,"
+echo "      need a keyboard attached to sign in via your IdP. After that,"
 echo "      the Access cookie persists for ~24h and auto-renews."
 echo ""
 
@@ -147,12 +147,12 @@ echo "  2. (Recommended) Enable auto-login:"
 echo "       Settings -> LightDM GTK+ Greeter, or edit"
 echo "       /etc/lightdm/lightdm.conf and set autologin-user=$USER"
 echo "  3. Reboot. On first boot you'll see the Cloudflare Access page -"
-echo "     sign in with GitHub. The cookie persists for ~24h and auto-renews."
+echo "     sign in via your IdP. The cookie persists for ~24h and auto-renews."
 echo "  4. After that, the kiosk silently boots into LiftCast."
 echo ""
 echo "To switch which user's session this display mirrors:"
 echo "  Edit the URL= line in ~/.local/bin/liftcast-kiosk"
-echo "  Change ?user=tanner to ?user=<other_slug>, then relaunch"
+echo "  Change ?user=<slug> to a different slug, then relaunch"
 echo ""
 echo "To exit kiosk without a keyboard attached:"
 echo "  Ctrl+Alt+F2 -> log in -> pkill chromium"

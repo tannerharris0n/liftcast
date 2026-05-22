@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" font-family="'Plus Jakarta Sans', system-ui, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0D1117"/>
+      <stop offset="100%" stop-color="#0a0e14"/>
+    </linearGradient>
+    <linearGradient id="accentFill" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F0B840"/>
+      <stop offset="100%" stop-color="#E5A828"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- monitor bezel -->
+  <rect width="1600" height="900" fill="#000"/>
+  <rect x="14" y="14" width="1572" height="872" rx="6" fill="url(#bg)"/>
+
+  <!-- top bar -->
+  <g transform="translate(80, 80)">
+    <text x="0" y="0" fill="#8B949E" font-size="18" font-weight="600" letter-spacing="6">PUSH DAY</text>
+    <text x="0" y="32" fill="#6E7681" font-size="15" font-family="'JetBrains Mono', monospace">
+      Exercise 3 of 6  ·  24 min elapsed
+    </text>
+  </g>
+
+  <!-- sets counter, top right -->
+  <g transform="translate(1520, 80)" text-anchor="end">
+    <text x="0" y="0" fill="#E6EDF3" font-size="56" font-weight="700" font-family="'JetBrains Mono', monospace">
+      8<tspan fill="#8B949E" font-size="32">/16</tspan>
+    </text>
+    <text x="0" y="26" fill="#8B949E" font-size="13" font-weight="600" letter-spacing="2">SETS</text>
+  </g>
+
+  <!-- progress strip -->
+  <rect x="80" y="180" width="1440" height="4" rx="2" fill="#151B23"/>
+  <rect x="80" y="180" width="720" height="4" rx="2" fill="url(#accentFill)"/>
+
+  <!-- left column: exercise -->
+  <g transform="translate(80, 260)">
+    <text x="0" y="0" fill="#F0B840" font-size="16" font-weight="600" letter-spacing="6">CURRENT</text>
+    <text x="0" y="100" fill="#E6EDF3" font-size="96" font-weight="700" letter-spacing="-2">Bench Press</text>
+    <text x="0" y="150" fill="#8B949E" font-size="22">Chest  ·  Barbell + Bench</text>
+
+    <text x="0" y="230" fill="#8B949E" font-size="13" font-weight="600" letter-spacing="2">CUES</text>
+    <g transform="translate(0, 270)" font-size="22" fill="#E6EDF3">
+      <g><circle cx="8" cy="-8" r="3" fill="#F0B840"/><text x="28" y="0">Shoulders pinned, scapulae retracted</text></g>
+      <g transform="translate(0, 44)"><circle cx="8" cy="-8" r="3" fill="#F0B840"/><text x="28" y="0">Bar path slight arc to lower chest</text></g>
+      <g transform="translate(0, 88)"><circle cx="8" cy="-8" r="3" fill="#F0B840"/><text x="28" y="0">Drive feet, brace before press</text></g>
+      <g transform="translate(0, 132)"><circle cx="8" cy="-8" r="3" fill="#F0B840"/><text x="28" y="0">Pause at chest, no bounce</text></g>
+    </g>
+  </g>
+
+  <!-- right column: tiles -->
+  <!-- Set tile (big, accent border) -->
+  <g transform="translate(980, 260)">
+    <rect width="540" height="280" rx="14" fill="#151B23" stroke="#F0B840" stroke-opacity="0.4" stroke-width="2"/>
+    <text x="270" y="46" fill="#8B949E" font-size="16" font-weight="600" letter-spacing="6" text-anchor="middle">SET</text>
+    <text x="270" y="208" fill="#E6EDF3" font-size="170" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono', monospace" letter-spacing="-4" filter="url(#glow)">
+      3<tspan fill="#8B949E" font-size="80">/4</tspan>
+    </text>
+  </g>
+
+  <!-- Reps tile -->
+  <g transform="translate(980, 564)">
+    <rect width="260" height="160" rx="14" fill="#151B23" stroke="#21262D"/>
+    <text x="130" y="36" fill="#8B949E" font-size="13" font-weight="600" letter-spacing="4" text-anchor="middle">REPS</text>
+    <text x="130" y="124" fill="#E6EDF3" font-size="84" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono', monospace">8</text>
+  </g>
+
+  <!-- Rest tile -->
+  <g transform="translate(1260, 564)">
+    <rect width="260" height="160" rx="14" fill="#151B23" stroke="#21262D"/>
+    <text x="130" y="36" fill="#8B949E" font-size="13" font-weight="600" letter-spacing="4" text-anchor="middle">REST</text>
+    <text x="130" y="124" fill="#E6EDF3" font-size="84" font-weight="700" text-anchor="middle" font-family="'JetBrains Mono', monospace">90<tspan fill="#8B949E" font-size="40">s</tspan></text>
+  </g>
+
+  <!-- bottom: up next -->
+  <line x1="80" y1="780" x2="1520" y2="780" stroke="#21262D"/>
+  <g transform="translate(80, 830)">
+    <text x="0" y="0" fill="#8B949E" font-size="13" font-weight="600" letter-spacing="6">UP NEXT</text>
+    <text x="160" y="2" fill="#E6EDF3" font-size="26" font-weight="600">Incline Dumbbell Press</text>
+    <text x="510" y="2" fill="#8B949E" font-size="22" font-family="'JetBrains Mono', monospace">3 × 10</text>
+  </g>
+
+  <!-- live pill, top right above sets counter wouldn't fit; use top corner of bezel -->
+  <g transform="translate(1380, 36)">
+    <rect width="190" height="28" rx="14" fill="#151B23" stroke="#21262D"/>
+    <circle cx="16" cy="14" r="4" fill="#4DB870"/>
+    <text x="28" y="19" fill="#8B949E" font-size="12">live  ·  menu  ·  sign out</text>
+  </g>
+</svg>

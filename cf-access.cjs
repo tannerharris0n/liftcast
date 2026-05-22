@@ -19,7 +19,7 @@ try {
   console.warn('[cf-access] jwks-rsa not installed - install it for prod');
 }
 
-var TEAM = process.env.CF_ACCESS_TEAM_DOMAIN || null;       // e.g. "tannerharrison"
+var TEAM = process.env.CF_ACCESS_TEAM_DOMAIN || null;       // e.g. "acme" for acme.cloudflareaccess.com
 var AUD = process.env.CF_ACCESS_AUD || null;                // per-app AUD tag from Zero Trust
 var DEV_BYPASS_EMAIL = process.env.CF_ACCESS_DEV_BYPASS_EMAIL || null;
 
